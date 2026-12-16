@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# Local notes & raw captures
+HANDOFF.md
+*.raw
+*.npy
+*.png
+*.pcapng
+captures/
+calibration/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

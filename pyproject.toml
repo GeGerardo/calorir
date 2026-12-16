@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mobir3-usb"
+version = "0.1.0"
+description = "Cross-platform Python USB driver and live viewer for Guide Sensmart MobIR 3.0 thermal cameras"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "pyusb>=1.2.1",
+    "libusb-package>=1.0.26.1",
+    "numpy>=1.26",
+    "opencv-python>=4.9",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+mobir3-probe = "mobir3.cli:probe_main"
+mobir3-view = "mobir3.cli:view_main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
