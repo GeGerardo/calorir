@@ -120,7 +120,7 @@ jobs:
           fi
           test -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-          rustup target add --toolchain 1.92.0 aarch64-linux-android
+          rustup toolchain install 1.92.0 --profile minimal --target aarch64-linux-android
       - run: flutter pub get --enforce-lockfile
       - run: flutter build apk --release --target-platform android-arm64 --no-pub
       - name: Verify the Rust library is bundled in the APK

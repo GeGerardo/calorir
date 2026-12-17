@@ -140,7 +140,10 @@ Linux Flutter runners have not been verified with a live camera.
 
 ### Android prototype
 
-The prototype targets ARM64 phones with USB Host support (Android 7.0 or later).
+Using the camera requires an ARM64 phone with USB Host support and Android 7.0
+or later. Hardware testing so far covers the Galaxy S10+ on Android 12.
+Permission denial, permission timeout, and screen lock have not been tested on
+hardware.
 Android grants access through the USB permission prompt. The Kotlin host opens
 the connection, and the same Rust driver used on desktop takes a duplicate file
 descriptor. Close FocusIR or any other app using the camera before connecting.
@@ -154,7 +157,7 @@ command-line tools, install the packages using `android sdk install` with
 `ndk/28.2.13676358`. Then, from `app/`:
 
 ```powershell
-rustup target add --toolchain 1.92.0 aarch64-linux-android
+rustup toolchain install 1.92.0 --profile minimal --target aarch64-linux-android
 flutter pub get --enforce-lockfile
 flutter build apk --release --target-platform android-arm64 --no-pub
 ```
