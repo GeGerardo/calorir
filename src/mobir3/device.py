@@ -268,20 +268,52 @@ class MobIR3Device:
             self.start_stream()
         return bytes(buf[12:-1])
 
-    def iter_frames(self, discard_initial: bool = True, timeout_ms: int = 2000) -> Iterator[Frame]:
-        """Yield decoded Frame objects from the live USB stream."""
+    def iter_frames(
+        self,
+        discard_initial: bool = True,
+        timeout_ms: int = 2000,
+        *,
+        max_consecutive_timeouts: int | None = 5,
+    ) -> Iterator[Frame]:
+        """Yield frames, raising TimeoutError after consecutive timeouts or empty reads.
+
+        A non-empty read resets the count. Pass None for no limit. With a limit
+        enabled, timeout_ms must be positive so each USB read can return in time.
+        Non-timeout USB errors (such as a reported disconnect) propagate directly.
+        """
+        if max_consecutive_timeouts is not None:
+            if max_consecutive_timeouts < 1:
+                raise ValueError("max_consecutive_timeouts must be positive or None")
+            if timeout_ms < 1:
+                raise ValueError("timeout_ms must be positive when the timeout limit is enabled")
+
         parser = FrameStreamParser(self.config)
         if not self._streaming:
             self.start_stream()
 
         discard_left = self.config.clean_chunks if discard_initial else 0
         chunk_size = self.config.read_chunk_size
+        consecutive_timeouts = 0
 
         while True:
+            timeout_error = None
             try:
                 chunk = self.read(chunk_size, timeout_ms=timeout_ms)
-            except usb.core.USBTimeoutError:
+            except usb.core.USBTimeoutError as exc:
+                chunk = b""
+                timeout_error = exc
+            if not chunk:
+                consecutive_timeouts += 1
+                if (
+                    max_consecutive_timeouts is not None
+                    and consecutive_timeouts >= max_consecutive_timeouts
+                ):
+                    raise TimeoutError(
+                        f"Camera stream stalled after {consecutive_timeouts} consecutive "
+                        "USB timeouts or empty reads"
+                    ) from timeout_error
                 continue
+            consecutive_timeouts = 0
             if discard_left > 0:
                 discard_left -= 1
                 continue

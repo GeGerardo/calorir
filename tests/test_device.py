@@ -4,7 +4,7 @@ from collections import deque
 from unittest.mock import Mock
 
 import pytest
-from usb.core import USBTimeoutError
+from usb.core import USBError, USBTimeoutError
 
 from mobir3 import MobIR3Device
 from mobir3.protocol import (
@@ -12,6 +12,8 @@ from mobir3.protocol import (
     CMD_EXPORT_STATE,
     CMD_GUOGAI,
     CMD_STOP_USB,
+    FRAME_END_MAGIC,
+    FRAME_START_MAGIC,
     RAW_CMD_DEVICE_TYPE,
     build_int_command,
 )
@@ -110,3 +112,36 @@ def test_export_rejects_corrupt_envelope(cam, offset):
     ]
     with pytest.raises(RuntimeError, match="USB export .* mismatch"):
         cam.export_flat_field()
+
+
+def test_stream_recovers_and_resets_stall_count_after_data(cam):
+    cfg = cam.config
+    contents = bytes(cfg.frame_size - len(FRAME_START_MAGIC) - len(FRAME_END_MAGIC))
+    raw = FRAME_START_MAGIC + contents + FRAME_END_MAGIC
+    cam.read.side_effect = [USBTimeoutError("timeout"), raw[:7680], b"", raw[7680:]]
+    frames = cam.iter_frames(discard_initial=False, max_consecutive_timeouts=2)
+    assert next(frames).header.startswith(FRAME_START_MAGIC)
+    frames.close()
+
+
+@pytest.mark.parametrize("last_read", [b"", USBTimeoutError("timeout")])
+def test_stream_raises_at_stall_limit(cam, last_read):
+    cam.read.side_effect = [USBTimeoutError("timeout"), b"", last_read]
+    with pytest.raises(TimeoutError, match="3 consecutive") as caught:
+        next(cam.iter_frames(max_consecutive_timeouts=3))
+    assert caught.value.__cause__ is (last_read if isinstance(last_read, USBTimeoutError) else None)
+    assert cam.read.call_count == 3
+
+
+def test_stream_propagates_disconnect_even_without_timeout_limit(cam):
+    cam.read.side_effect = [USBTimeoutError("timeout")] * 6 + [USBError("disconnected")]
+    with pytest.raises(USBError, match="disconnected"):
+        next(cam.iter_frames(max_consecutive_timeouts=None))
+
+
+@pytest.mark.parametrize("options", [{"max_consecutive_timeouts": 0}, {"timeout_ms": 0}])
+def test_stream_rejects_invalid_limits_before_starting_usb(cam, options):
+    with pytest.raises(ValueError, match="must be positive"):
+        next(cam.iter_frames(**options))
+    cam.write.assert_not_called()
+    cam.read.assert_not_called()
