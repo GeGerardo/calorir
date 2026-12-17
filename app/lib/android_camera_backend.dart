@@ -63,7 +63,14 @@ class AndroidCameraBackend implements CameraBackend {
 
   @override
   Future<void> disconnect(int id) async {
-    await _rust.disconnect(id);
+    try {
+      await _rust.disconnect(id);
+    } catch (_) {
+      // Rust owns a duplicate, so the Android host can close its connection
+      // even if the worker has not finished stopping. Preserve the stop error.
+      await _close(id).catchError((Object _) {});
+      rethrow;
+    }
     await _close(id);
   }
 

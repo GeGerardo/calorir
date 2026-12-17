@@ -8,6 +8,12 @@ import 'package:flutter/services.dart';
 import 'camera_backend.dart';
 import 'src/rust/api/camera.dart';
 
+String _errorMessage(Object error) => switch (error) {
+  PlatformException(message: final String message) when message.isNotEmpty =>
+    message,
+  _ => error.toString(),
+};
+
 class ThermalViewer extends StatefulWidget {
   const ThermalViewer({super.key, required this.backend});
 
@@ -102,7 +108,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
         _startPolling();
       }
     } catch (error) {
-      _error = error.toString();
+      _error = _errorMessage(error);
     } finally {
       if (mounted) setState(() => _connecting = null);
     }
@@ -145,7 +151,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
       _snapshot = snapshot;
       _error = snapshot.error;
     } catch (error) {
-      _error = error.toString();
+      _error = _errorMessage(error);
     } finally {
       if (mounted) {
         setState(() {
@@ -212,7 +218,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
         _previewClock.stop();
         setState(() {
           _session = null;
-          _error = error.toString();
+          _error = _errorMessage(error);
         });
         await widget.backend.disconnect(id).catchError((Object _) {});
       }
@@ -248,7 +254,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
       }
     } catch (error) {
       if (mounted && _session == id && _streaming) {
-        setState(() => _error = error.toString());
+        setState(() => _error = _errorMessage(error));
       }
     }
   }

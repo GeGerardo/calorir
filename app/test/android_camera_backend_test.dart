@@ -22,7 +22,7 @@ class FakeUsbHost extends AndroidUsbHost {
 
 void main() {
   test(
-    'keeps USB open if Rust cannot stop; closes after successful stop',
+    'closes the Android USB connection even when the Rust worker fails to stop',
     () async {
       final host = FakeUsbHost();
       final rust = FakeCamera()..disconnectError = 'still stopping';
@@ -40,13 +40,14 @@ void main() {
             },
       );
       final id = await backend.connect(Palette.gray, true);
-      await expectLater(backend.disconnect(id), throwsStateError);
-      expect(host.events, ['open', 'start Rust']);
-      rust.disconnectError = null;
       final disconnect = backend.disconnect(id);
-      expect(rust.disconnects, 2);
+      expect(rust.disconnects, 1);
       expect(host.events, ['open', 'start Rust']);
-      await disconnect;
+      await expectLater(disconnect, throwsStateError);
+      expect(host.events, ['open', 'start Rust', 'close 1']);
+      rust.disconnectError = null;
+      await backend.disconnect(id);
+      expect(rust.disconnects, 2);
       await backend.poll(id);
       expect(host.events, ['open', 'start Rust', 'close 1']);
     },

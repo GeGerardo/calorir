@@ -76,6 +76,25 @@ class FakeCamera implements CameraBackend {
 }
 
 void main() {
+  testWidgets('shows the USB error message without the platform wrapper', (
+    tester,
+  ) async {
+    final connect = Completer<void>();
+    final camera = FakeCamera()..pendingConnect = connect;
+    await tester.pumpWidget(Mobir3App(backend: camera));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    connect.completeError(
+      PlatformException(
+        code: 'usb_permission',
+        message: 'USB permission denied',
+      ),
+    );
+    await tester.pump();
+    expect(find.text('USB permission denied'), findsOneWidget);
+    expect(find.text('Reconnect'), findsOneWidget);
+  });
+
   testWidgets(
     'stops an Android session when backgrounded during connect or streaming',
     (tester) async {
