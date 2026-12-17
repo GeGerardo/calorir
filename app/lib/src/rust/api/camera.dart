@@ -15,6 +15,21 @@ Future<int> connect({required Palette palette, required bool minSpan}) =>
       minSpan: minSpan,
     );
 
+/// Start a session using the descriptor opened by the Android host bridge.
+///
+/// The host keeps its original connection open while Rust takes a duplicate.
+Future<int> connectFd({
+  required int fd,
+  String? serial,
+  required Palette palette,
+  required bool minSpan,
+}) => RustLib.instance.api.crateApiCameraConnectFd(
+  fd: fd,
+  serial: serial,
+  palette: palette,
+  minSpan: minSpan,
+);
+
 Future<void> disconnect({required int sessionId}) =>
     RustLib.instance.api.crateApiCameraDisconnect(sessionId: sessionId);
 

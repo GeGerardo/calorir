@@ -494,6 +494,7 @@ name = "mobir3-ffi"
 version = "0.1.0"
 dependencies = [
  "flutter_rust_bridge",
+ "libc",
  "mobir3-core",
  "mobir3-usb",
 ]

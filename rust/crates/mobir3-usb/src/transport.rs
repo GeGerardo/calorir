@@ -1,6 +1,8 @@
 use std::{io, time::Duration};
 
-use mobir3_core::{Model, command, detect_model_from_serial};
+use mobir3_core::Model;
+#[cfg(not(target_os = "android"))]
+use mobir3_core::{command, detect_model_from_serial};
 use nusb::{
     Endpoint, MaybeFuture,
     transfer::{Buffer, Bulk, Completion, In, Out, TransferError},
@@ -21,6 +23,7 @@ pub struct NusbTransport {
 }
 
 impl NusbTransport {
+    #[cfg(not(target_os = "android"))]
     pub(crate) fn open(options: OpenOptions) -> Result<(Self, Model, Option<String>), Error> {
         let mut matches = nusb::list_devices()
             .wait()
@@ -40,6 +43,14 @@ impl NusbTransport {
             .open()
             .wait()
             .map_err(|error| Error::usb("open MobIR 3.0", error))?;
+        Ok((Self::from_device(device, model, options)?, model, serial))
+    }
+
+    pub(crate) fn from_device(
+        device: nusb::Device,
+        model: Model,
+        options: OpenOptions,
+    ) -> Result<Self, Error> {
         let interface = device.claim_interface(options.interface).wait().map_err(|error| {
             Error::usb("claim USB interface (check WinUSB on Interface 0 on Windows, or USB permissions on Linux)", error)
         })?;
@@ -56,15 +67,11 @@ impl NusbTransport {
             .endpoint::<Bulk, Out>(options.ep_out)
             .map_err(|error| Error::usb("open Bulk OUT", error))?;
         let size = aligned_read_size(model.config().read_chunk_size, input.max_packet_size())?;
-        Ok((
-            Self {
-                input,
-                output,
-                buffer: Some(Buffer::new(size)),
-            },
-            model,
-            serial,
-        ))
+        Ok(Self {
+            input,
+            output,
+            buffer: Some(Buffer::new(size)),
+        })
     }
 }
 

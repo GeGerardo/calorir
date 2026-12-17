@@ -15,5 +15,8 @@ flutter_rust_bridge = { version = "=2.13.0", default-features = false, features 
 mobir3-core = { path = "../mobir3-core" }
 mobir3-usb = { path = "../mobir3-usb" }
 
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

@@ -211,3 +211,13 @@ fn attempts_to_stop_after_a_short_start_write() {
         ]
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rejects_a_non_usb_file_descriptor() {
+    let fd = std::fs::File::open("/dev/null").unwrap().into();
+    assert!(matches!(
+        mobir3_usb::Mobir3Device::open_fd(fd, None, Default::default()),
+        Err(Error::Usb { .. })
+    ));
+}

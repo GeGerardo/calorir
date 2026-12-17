@@ -61,6 +61,42 @@ pub fn connect(palette: Palette, min_span: bool) -> Result<u32, String> {
     session::connect(palette, min_span)
 }
 
+/// Start a session using the descriptor opened by the Android host bridge.
+///
+/// The host keeps its original connection open while Rust takes a duplicate.
+pub fn connect_fd(
+    fd: i32,
+    serial: Option<String>,
+    palette: Palette,
+    min_span: bool,
+) -> Result<u32, String> {
+    #[cfg(target_os = "android")]
+    {
+        use std::os::fd::{FromRawFd, OwnedFd};
+
+        if fd < 0 {
+            return Err("Invalid Android USB file descriptor".to_owned());
+        }
+        // SAFETY: this fcntl command takes an integer minimum descriptor and
+        // returns a fresh descriptor on success, without taking the original.
+        let duplicate = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
+        if duplicate < 0 {
+            return Err(format!(
+                "Duplicate Android USB file descriptor: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        // SAFETY: fcntl created this descriptor exclusively for this call.
+        let fd = unsafe { OwnedFd::from_raw_fd(duplicate) };
+        session::connect_fd(fd, serial, palette, min_span)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (fd, serial, palette, min_span);
+        Err("USB file descriptor sessions are only available on Android".to_owned())
+    }
+}
+
 pub fn disconnect(session_id: u32) -> Result<(), String> {
     session::disconnect(session_id)
 }

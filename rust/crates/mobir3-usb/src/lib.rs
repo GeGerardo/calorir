@@ -67,9 +67,44 @@ pub struct Device<T: BulkTransport = NusbTransport> {
 }
 
 impl Device<NusbTransport> {
+    #[cfg(not(target_os = "android"))]
     pub fn open(options: OpenOptions) -> Result<Self, Error> {
         validate_write_timeout(options.write_timeout)?;
         let (transport, model, serial) = NusbTransport::open(options)?;
+        let mut device = Self::from_transport(transport, model, options.write_timeout)?;
+        device.serial = serial;
+        Ok(device)
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn open(_options: OpenOptions) -> Result<Self, Error> {
+        Err(Error::InvalidConfig(
+            "Android USB access requires a file descriptor from UsbManager",
+        ))
+    }
+
+    /// Open a MobIR camera using an already authorized USB device descriptor.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    pub fn open_fd(
+        fd: std::os::fd::OwnedFd,
+        serial: Option<String>,
+        options: OpenOptions,
+    ) -> Result<Self, Error> {
+        use nusb::MaybeFuture;
+
+        validate_write_timeout(options.write_timeout)?;
+        let usb = nusb::Device::from_fd(fd)
+            .wait()
+            .map_err(|error| Error::usb("open MobIR 3.0 from file descriptor", error))?;
+        let descriptor = usb.device_descriptor();
+        if (descriptor.vendor_id(), descriptor.product_id()) != (command::USB_VID, command::USB_PID)
+        {
+            return Err(Error::InvalidConfig("file descriptor is not a MobIR 3.0"));
+        }
+        let model = options
+            .model_override
+            .unwrap_or_else(|| mobir3_core::detect_model_from_serial(serial.as_deref()));
+        let transport = NusbTransport::from_device(usb, model, options)?;
         let mut device = Self::from_transport(transport, model, options.write_timeout)?;
         device.serial = serial;
         Ok(device)

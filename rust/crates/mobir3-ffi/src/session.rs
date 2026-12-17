@@ -46,6 +46,28 @@ struct State {
 }
 
 pub(crate) fn connect(palette: Palette, min_span: bool) -> Result<u32, String> {
+    spawn_session(palette, min_span, || {
+        Mobir3Device::open(OpenOptions::default())
+    })
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn connect_fd(
+    fd: std::os::fd::OwnedFd,
+    serial: Option<String>,
+    palette: Palette,
+    min_span: bool,
+) -> Result<u32, String> {
+    spawn_session(palette, min_span, move || {
+        Mobir3Device::open_fd(fd, serial, OpenOptions::default())
+    })
+}
+
+fn spawn_session(
+    palette: Palette,
+    min_span: bool,
+    open: impl FnOnce() -> Result<Mobir3Device, mobir3_usb::Error> + Send + 'static,
+) -> Result<u32, String> {
     let mut slot = SESSION.lock().unwrap();
     if let Some(worker) = slot.as_ref() {
         stop(worker)?;
@@ -74,7 +96,7 @@ pub(crate) fn connect(palette: Palette, min_span: bool) -> Result<u32, String> {
         .name("mobir3-camera".to_owned())
         .spawn(move || {
             let run = panic::catch_unwind(AssertUnwindSafe(|| {
-                let camera = Mobir3Device::open(OpenOptions::default())?;
+                let camera = open()?;
                 run_camera(camera, &receiver, &worker_shared)
             }));
             let error = match run {
