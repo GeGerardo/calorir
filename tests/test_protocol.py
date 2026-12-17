@@ -13,6 +13,7 @@ from mobir3.protocol import (
     MODELS,
     FrameStreamParser,
     build_int_command,
+    decode_telemetry,
     detect_model_from_serial,
     guide_crc32,
 )
@@ -72,3 +73,25 @@ def test_frame_geometry_and_stream_parser(code: str, expected_size: int):
     assert np.array_equal(frames[0].y16.ravel(), y16)
     assert frames[0].param_line[0] == 0
     assert frames[0].param_line[10] == 10
+    assert frames[0].telemetry is None
+
+
+@pytest.mark.parametrize("code", ["ZC23B", "ZC23C"])
+def test_telemetry_layout_is_not_assumed_for_other_models(code):
+    params = np.zeros(MODELS[code].param_size // 2, dtype="<i2")
+    params.view("<u2")[0] = 0xAA55
+    params[76] = 1
+    assert decode_telemetry(params, code) is None
+
+
+def test_telemetry_handles_short_lines_and_unknown_fields():
+    params = np.zeros(172, dtype="<i2")
+    params.view("<u2")[[0, 171]] = [0xAA55, 0x8000]
+    assert decode_telemetry(params[:-1], "ZC23A") is None
+
+    telemetry = decode_telemetry(params, "ZC23A")
+    assert telemetry is not None
+    assert telemetry.measure_range is None
+    assert type(telemetry.shutter_flags) is int
+    assert telemetry.shutter_flags == 0x8000
+    assert not telemetry.is_live

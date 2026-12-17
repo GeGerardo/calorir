@@ -162,12 +162,40 @@ def detect_model_from_serial(serial: str | None) -> ModelConfig:
     return MODELS["ZC23A"]
 
 
+@dataclass(frozen=True)
+class Telemetry:
+    """Range and shutter status reported for a ZC23A frame."""
+
+    measure_range: int | None  # Low (1), High (2), or an unrecognized range
+    shutter_flags: int  # Raw status word; see docs/protocol.md
+
+    @property
+    def is_live(self) -> bool:
+        """Whether the camera reports normal streaming, outside a shutter transition."""
+        return self.shutter_flags == 0
+
+
+def decode_telemetry(param_line: np.ndarray, model_code: str) -> Telemetry | None:
+    """Decode the verified ZC23A layout from a one-dimensional array of wire words."""
+    if model_code != "ZC23A" or param_line.ndim != 1 or param_line.size <= 171:
+        return None
+    if (int(param_line[0]) & 0xFFFF) != 0xAA55:
+        return None
+
+    range_id = int(param_line[76])
+    return Telemetry(
+        measure_range=range_id if range_id in (RANGE_INDUSTRY_LOW, RANGE_INDUSTRY_HIGH) else None,
+        shutter_flags=int(param_line[171]) & 0xFFFF,
+    )
+
+
 @dataclass
 class Frame:
     header: bytes
     y16: np.ndarray  # shape (ir_height, ir_width), dtype int16 (signed shutter-referenced Y16)
     vis: bytes
     param_line: np.ndarray  # shape (param_size // 2,), dtype int16
+    telemetry: Telemetry | None = None
 
 
 class FrameStreamParser:
@@ -234,4 +262,10 @@ class FrameStreamParser:
         param_bytes = raw[off : off + c.param_size]
         param_line = np.frombuffer(param_bytes, dtype="<i2").copy()
 
-        return Frame(header=header, y16=y16, vis=vis, param_line=param_line)
+        return Frame(
+            header=header,
+            y16=y16,
+            vis=vis,
+            param_line=param_line,
+            telemetry=decode_telemetry(param_line, c.code),
+        )

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mobir3.protocol import FRAME_START_MAGIC, MODELS
+from mobir3.protocol import FRAME_END_MAGIC, FRAME_START_MAGIC, MODELS, FrameStreamParser
 
 
 def test_zc23a_shutter_range_fixture():
@@ -45,3 +45,26 @@ def test_zc23a_shutter_range_fixture():
             "low_baseline", "shutter_command", "high_command", "low_command"
         ]
         np.testing.assert_array_equal(phase_changes, np.r_[True, np.diff(phase_starts) > 0])
+
+
+def test_zc23a_fixture_decodes_range_and_shutter_status():
+    path = Path(__file__).with_name("fixtures") / "zc23a_shutter_range.npz"
+    parser = FrameStreamParser(MODELS["ZC23A"])
+    with np.load(path, allow_pickle=False) as fixture:
+        frames = [
+            next(parser.feed(header.tobytes() + y16.tobytes() + params.tobytes() + FRAME_END_MAGIC))
+            for header, y16, params in zip(
+                fixture["headers"], fixture["y16"], fixture["param_lines"], strict=True
+            )
+        ]
+
+    flags = np.repeat(
+        [0, 1, 5, 0, 1, 5, 1, 0, 1, 5, 1, 0], [10, 2, 6, 6, 2, 6, 1, 5, 2, 6, 1, 3]
+    )
+    ranges = np.repeat([1, 2, 1], [33, 14, 3])
+    for frame, expected_range, expected_flags in zip(frames, ranges, flags, strict=True):
+        assert frame.telemetry is not None
+        assert frame.telemetry.measure_range == expected_range
+        assert frame.telemetry.shutter_flags == expected_flags
+        assert frame.telemetry.is_live is bool(expected_flags == 0)
+        assert frame.param_line[79] == frame.y16[95, 127]

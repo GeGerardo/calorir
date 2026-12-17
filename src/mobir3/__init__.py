@@ -8,7 +8,9 @@ from .protocol import (
     Frame,
     FrameStreamParser,
     ModelConfig,
+    Telemetry,
     build_command,
+    decode_telemetry,
     detect_model_from_serial,
     guide_crc32,
 )
@@ -19,9 +21,11 @@ __all__ = [
     "MODELS",
     "ModelConfig",
     "Frame",
+    "Telemetry",
     "FrameStreamParser",
     "MobIR3Device",
     "build_command",
+    "decode_telemetry",
     "detect_model_from_serial",
     "guide_crc32",
 ]
