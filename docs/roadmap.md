@@ -20,9 +20,35 @@ the meantime.
 3. Use Flutter for the shared app UI and evaluate `flutter_rust_bridge` for
    calling into Rust. Start with a live raw-count preview, shutter, and range
    controls; test sustained streaming and unplug/replug before expanding the UI.
-4. On Android, prototype a Kotlin transport using `UsbManager` and the USB
-   Host permission flow. Verify bulk transfers on a physical Android device
-   before integrating it with Flutter.
+4. On Android, use Kotlin `UsbManager` for USB Host permission and file
+   descriptor acquisition. Reuse the Rust `nusb` transport, parser, and Flutter
+   preview. Verify sustained streaming, controls, and reconnect on a physical
+   Android device before claiming support.
+5. Improve the shared viewer for outdoor use. Android field feedback: the
+   buttons and diagnostics take too much room, especially in landscape, and the
+   thermal image appeared rotated by 90°. Prioritize a preview-first layout with
+   collapsible controls and diagnostics, then validate image orientation with a
+   known upright target in portrait and both landscape directions. Include a
+   manual rotation control for different camera mountings.
+
+## FocusIR ideas for the viewer
+
+The installed FocusIR V3.1.13 APK contains resources for center and high/low
+markers, zoom buttons, rotation, a palette chooser, stills/video, picture-in-picture,
+and temperature-based isotherms and alarms. The resources cover multiple camera
+models and don't establish which controls appear on the ES2.
+
+- **Outdoor viewer first:** a visible zoom multiplier and one-tap reset, clear
+  White-Hot/Black-Hot choices with examples, and optional center and relative
+  high/low markers. Keep the markers aligned with the visible crop and label
+  them as relative Y16 values. Compare crop-based auto-contrast and contrast
+  lock during panning before choosing defaults.
+- **Capture next:** start with a still that preserves the signed Y16 samples
+  alongside the rendered image, then evaluate video if it is useful in the field.
+- **After radiometry:** calibrated center/spot readings, upper/lower or band
+  isotherms, and threshold alarms. An earlier hot-highlight palette can operate
+  on relative display intensity. ES2 picture-in-picture would use the phone
+  camera; built-in visible/IR fusion needs separate ES2+ hardware validation.
 
 **iOS is exploratory.** Flutter can build an iOS UI, but ordinary App Store
 apps do not have a general-purpose USB bulk API. Investigate whether the camera

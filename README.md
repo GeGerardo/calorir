@@ -1,6 +1,6 @@
 # mobir3-usb
 
-A Flutter desktop thermal viewer and Rust USB driver for Guide Sensmart MobIR
+A Flutter thermal viewer and Rust USB driver for Guide Sensmart MobIR
 3.0 USB-C cameras (`0525:A4A0`). The project also includes a headless Python
 library and a [USB protocol specification](docs/protocol.md).
 
@@ -16,11 +16,14 @@ All hardware results below are for the MobIR 3.0 ES2 (`ZC23A`, 256 × 192 IR).
 | Windows 11 | Verified: live preview, controls, resize, and reconnect | Verified: capture, controls, and unplug/replug | Verified: capture and OpenCV viewer | [WinUSB on Interface 0](#windows-winusb) |
 | macOS | Runner configured; hardware checks pending | Verified: capture, controls, and unplug/replug | Hardware checks pending | IOKit on Interface 0 for the [Rust probe](#rust-cli-probe) |
 | Linux | Runner configured; hardware checks pending | Hardware checks pending | Hardware checks pending | [udev permissions](#linux-udev-permissions) |
+| Android | Verified on Galaxy S10+ (Android 12, ARM64): live preview, controls, and unplug/reconnect | — | — | [USB Host permission](#android-prototype) |
 
 The Windows ES2 sustained 30.0 camera FPS in Rust probe and Flutter bridge
-tests. The macOS Rust probe passed a 30-second streaming check; its FPS was
-not reported. Flutter CI builds the Windows app. See the [roadmap](docs/roadmap.md)
-for the planned Android USB prototype and exploratory iOS work.
+tests. On Android, the ES2 sustained 30.0 FPS for capture and preview over
+37 seconds, with a 40 ms maximum frame gap and no parser drops or preview
+skips. The macOS Rust probe passed a 30-second streaming check; its FPS was not
+reported. See the [roadmap](docs/roadmap.md) for cross-platform work and future
+viewer features.
 
 ## Windows Quick Start
 
@@ -134,6 +137,43 @@ the camera back in and rerun the probe to resume capture.
 
 The macOS Flutter runner includes the sandbox USB entitlement. The macOS and
 Linux Flutter runners have not been verified with a live camera.
+
+### Android prototype
+
+The prototype targets ARM64 phones with USB Host support (Android 7.0 or later).
+Android grants access through the USB permission prompt. The Kotlin host opens
+the connection, and the same Rust driver used on desktop takes a duplicate file
+descriptor. Close FocusIR or any other app using the camera before connecting.
+
+To build a local test APK on Windows with Flutter **3.50.3**, use JDK **17** and
+the Android command-line SDK with platform-tools, Android SDK Platform **36**,
+Build-Tools **36.0.0**, and NDK **28.2.13676358**. Point `ANDROID_HOME` to the SDK
+and `ANDROID_NDK_HOME` to its `ndk/28.2.13676358` directory. With the current
+command-line tools, install the packages using `android sdk install` with
+`platform-tools`, `platforms/android-36`, `build-tools/36.0.0`, and
+`ndk/28.2.13676358`. Then, from `app/`:
+
+```powershell
+rustup target add --toolchain 1.92.0 aarch64-linux-android
+flutter pub get --enforce-lockfile
+flutter build apk --release --target-platform android-arm64 --no-pub
+```
+
+The release-mode APK uses local debug signing for testing. On Android 11 or later,
+enable **Wireless debugging** and pair once to keep `adb` available while the ES2
+uses the phone's USB-C port. Put the phone and computer on the same network:
+
+```powershell
+adb pair PHONE_IP:PAIRING_PORT
+adb connect PHONE_IP:DEBUGGING_PORT
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+Use the pairing port shown under **Pair device with pairing code** and the
+debugging port shown on the main **Wireless debugging** page. On the phone, tap
+**Connect** and grant USB permission if prompted. Disconnecting or sending the
+app into the background stops capture; tap **Connect** again to resume. After
+unplugging during capture, reinsert the camera and tap **Reconnect**.
 
 ### Linux (udev permissions)
 
