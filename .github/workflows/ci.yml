@@ -65,3 +65,28 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+
+  flutter:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: Check the Native Assets Rust toolchain pin
+        run: |
+          $pin = '^channel\s*=\s*"([^"]+)"'
+          $workspace = Select-String -Path ../rust/rust-toolchain.toml -Pattern $pin
+          $bridge = Select-String -Path ../rust/crates/mobir3-ffi/rust-toolchain.toml -Pattern $pin
+          if (!$workspace -or !$bridge -or $workspace.Matches[0].Groups[1].Value -ne $bridge.Matches[0].Groups[1].Value) {
+            throw 'The Rust workspace and Flutter bridge must pin the same toolchain.'
+          }
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+      - run: flutter build windows --no-pub
