@@ -17,6 +17,7 @@ HANDOFF.md
 *.raw
 *.npy
 *.png
+!/app/macos/Runner/Assets.xcassets/**/*.png
 *.pcapng
 captures/
 calibration/

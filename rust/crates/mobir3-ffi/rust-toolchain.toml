@@ -1,0 +1,7 @@
+[toolchain]
+# Native Assets reads this file beside Cargo.toml. Keep the channel aligned
+# with the workspace toolchain in rust/rust-toolchain.toml.
+channel = "1.92.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin"]
