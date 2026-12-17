@@ -98,4 +98,4 @@ the other frame bytes were preserved in the saved header, Y16, and ParamLine arr
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+Copyright © 2026. Licensed under the Apache License, Version 2.0 — see [`LICENSE`](LICENSE).
