@@ -90,3 +90,38 @@ jobs:
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - run: flutter build windows --no-pub
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      NDK_VERSION: '28.2.13676358'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: Set up Android toolchain
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          android_cli="$ANDROID_HOME/cmdline-tools/latest/bin/android"
+          if [[ -x "$android_cli" ]] && "$android_cli" sdk install --help >/dev/null 2>&1; then
+            "$android_cli" sdk install platforms/android-36
+            "$android_cli" sdk install build-tools/36.0.0
+            "$android_cli" sdk install "ndk/$NDK_VERSION"
+          else
+            sdkmanager 'platforms;android-36' 'build-tools;36.0.0' "ndk;$NDK_VERSION"
+          fi
+          test -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          rustup target add --toolchain 1.92.0 aarch64-linux-android
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --release --target-platform android-arm64 --no-pub
+      - name: Verify the Rust library is bundled in the APK
+        run: unzip -l build/app/outputs/flutter-apk/app-release.apk lib/arm64-v8a/libmobir3_ffi.so
