@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 import usb.backend.libusb1
 import usb.core
@@ -55,7 +55,9 @@ def _get_usb_backend():
             Path("/usr/local/lib/libusb-1.0.dylib"),
         ):
             if candidate.exists():
-                return usb.backend.libusb1.get_backend(find_library=lambda _name, p=str(candidate): p)
+                return usb.backend.libusb1.get_backend(
+                    find_library=lambda _name, p=str(candidate): p
+                )
 
     return None
 
@@ -87,7 +89,8 @@ class MobIR3Device:
         if dev is None:
             raise RuntimeError(
                 f"MobIR 3.0 (VID=0x{USB_VID:04X}, PID=0x{USB_PID:04X}) not found. "
-                "Check cable connection and WinUSB driver (Zadig on Interface 0) / Linux udev rules."
+                "Check cable connection and WinUSB driver (Zadig on Interface 0) "
+                "/ Linux udev rules."
             )
         self.dev = dev
 
@@ -132,7 +135,7 @@ class MobIR3Device:
         usb.util.dispose_resources(self.dev)
         self.dev = None
 
-    def __enter__(self) -> "MobIR3Device":
+    def __enter__(self) -> MobIR3Device:
         self.open()
         return self
 

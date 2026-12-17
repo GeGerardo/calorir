@@ -14,20 +14,12 @@ Cross-platform (Windows & Linux) Python driver, protocol specification, and live
 
 ## Setup
 
-### 1. Create a virtual environment and install
+### 1. Install with uv
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
-```
-
-On Linux:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run from the repository root:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
+uv sync --locked
 ```
 
 ### 2. Driver / Permissions
@@ -61,13 +53,13 @@ If macOS claims Interface 0 (`iAP Interface`) with a system driver, run with `su
 ### Probe connection and grab one frame
 
 ```powershell
-mobir3-probe
+uv run mobir3-probe
 ```
 
 ### Live thermal viewer
 
 ```powershell
-mobir3-view
+uv run mobir3-view
 ```
 
 Viewer keyboard shortcuts:
@@ -81,7 +73,8 @@ Viewer keyboard shortcuts:
 ## Development & Tests
 
 ```powershell
-pytest
+uv run --locked ruff check .
+uv run --locked pytest
 ```
 
 ## Documentation

@@ -47,11 +47,15 @@ def _render_y16(y16: np.ndarray, colormap: int | None, scale: int = 3) -> np.nda
 
 
 def probe_main() -> None:
-    parser = argparse.ArgumentParser(description="Probe MobIR 3.0 USB connection and capture 1 frame.")
+    parser = argparse.ArgumentParser(
+        description="Probe MobIR 3.0 USB connection and capture 1 frame."
+    )
     parser.add_argument("--model", choices=sorted(MODELS.keys()), help="Override detected model")
     parser.add_argument("--interface", type=int, default=0, help="USB interface (default: 0)")
     parser.add_argument("--alt", type=int, default=0, help="Alternate setting (default: 0)")
-    parser.add_argument("--ep-out", type=lambda x: int(x, 0), default=0x02, help="Bulk OUT endpoint")
+    parser.add_argument(
+        "--ep-out", type=lambda x: int(x, 0), default=0x02, help="Bulk OUT endpoint"
+    )
     parser.add_argument("--ep-in", type=lambda x: int(x, 0), default=0x82, help="Bulk IN endpoint")
     parser.add_argument("--save", type=Path, help="Optional PNG path to save the captured frame")
     args = parser.parse_args()
@@ -93,7 +97,9 @@ def view_main() -> None:
     parser.add_argument("--scale", type=int, default=3, help="Display scale factor (default: 3)")
     parser.add_argument("--interface", type=int, default=0, help="USB interface (default: 0)")
     parser.add_argument("--alt", type=int, default=0, help="Alternate setting (default: 0)")
-    parser.add_argument("--ep-out", type=lambda x: int(x, 0), default=0x02, help="Bulk OUT endpoint")
+    parser.add_argument(
+        "--ep-out", type=lambda x: int(x, 0), default=0x02, help="Bulk OUT endpoint"
+    )
     parser.add_argument("--ep-in", type=lambda x: int(x, 0), default=0x82, help="Bulk IN endpoint")
     args = parser.parse_args()
 
@@ -111,7 +117,8 @@ def view_main() -> None:
             print(
                 f"Streaming {cam.config.product_name} ({cam.config.code}, "
                 f"{cam.config.ir_width}x{cam.config.ir_height}). "
-                "Keys: [c] colormap, [s] shutter, [n] NUC, [l/h] low/high range, [w] save, [q] quit."
+                "Keys: [c] colormap, [s] shutter, [n] NUC, [l/h] low/high range, "
+                "[w] save, [q] quit."
             )
             frame_count = 0
             t_fps = time.monotonic()

@@ -1,5 +1,6 @@
 """Cross-platform Python USB driver for Guide Sensmart MobIR 3.0 thermal cameras."""
 
+from .device import MobIR3Device
 from .protocol import (
     MODELS,
     USB_PID,
@@ -11,7 +12,6 @@ from .protocol import (
     detect_model_from_serial,
     guide_crc32,
 )
-from .device import MobIR3Device
 
 __all__ = [
     "USB_VID",
