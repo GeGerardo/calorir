@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/mobir3-core"]
+members = ["crates/mobir3-core", "crates/mobir3-usb"]
 resolver = "3"
 
 [workspace.package]
