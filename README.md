@@ -77,6 +77,19 @@ uv run --locked ruff check .
 uv run --locked pytest
 ```
 
+The tests include a real ZC23A shutter/range capture and run without a camera. To record
+another fixture with a connected ZC23A, choose a new output file:
+
+```powershell
+uv run --locked python scripts/capture_fixture.py tests/fixtures/zc23a_new.npz
+```
+
+The checked-in capture contains 50 frames. `timestamps` and `phase_starts` are host
+monotonic seconds relative to capture start. `events` identifies the baseline or the
+command sent at the start of a phase; it does not mark when the camera applied it.
+The 15 ASCII serial bytes at offset 382 in each captured `ParamLine` were zeroed;
+the other frame bytes were preserved in the saved header, Y16, and ParamLine arrays.
+
 ## Documentation
 
 - [`docs/protocol.md`](docs/protocol.md) — USB protocol specification (endpoints, framing, CRC-32, commands, frame layout).
