@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.10', '3.13']
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+
+      - name: Test headless install
+        run: |
+          uv sync --locked
+          uv run --no-sync python -c "from importlib.util import find_spec; assert find_spec('cv2') is None"
+          uv run --no-sync ruff check .
+          uv run --no-sync pytest -q
+
+      - name: Install Linux OpenCV runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0t64
+
+      - name: Test viewer install
+        run: |
+          uv sync --locked --extra viewer
+          uv run --no-sync python -c "import cv2"
+          uv run --no-sync pytest -q
