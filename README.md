@@ -22,6 +22,12 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run 
 uv sync --locked
 ```
 
+To install OpenCV for the live viewer or `mobir3-probe --save`:
+
+```bash
+uv sync --locked --extra viewer
+```
+
 ### 2. Driver / Permissions
 
 #### Windows (WinUSB)
@@ -53,13 +59,13 @@ If macOS claims Interface 0 (`iAP Interface`) with a system driver, run with `su
 ### Probe connection and grab one frame
 
 ```powershell
-uv run mobir3-probe
+uv run --locked mobir3-probe
 ```
 
 ### Live thermal viewer
 
 ```powershell
-uv run mobir3-view
+uv run --locked --extra viewer mobir3-view
 ```
 
 Viewer keyboard shortcuts:
@@ -73,8 +79,9 @@ Viewer keyboard shortcuts:
 ## Development & Tests
 
 ```powershell
-uv run --locked ruff check .
-uv run --locked pytest
+uv sync --locked --extra viewer
+uv run --no-sync ruff check .
+uv run --no-sync pytest -q
 ```
 
 The tests include a real ZC23A shutter/range capture and run without a camera. To record

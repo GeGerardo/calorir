@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
+from types import ModuleType
 
-import cv2
 import numpy as np
 
 from .device import MobIR3Device
@@ -18,16 +19,23 @@ from .protocol import (
     Frame,
 )
 
-COLORMAPS: list[tuple[str, int | None]] = [
-    ("INFERNO", cv2.COLORMAP_INFERNO),
-    ("HOT", cv2.COLORMAP_HOT),
-    ("JET", cv2.COLORMAP_JET),
-    ("TURBO", cv2.COLORMAP_TURBO),
-    ("GRAY", None),
-]
+
+def _require_cv2() -> ModuleType:
+    try:
+        import cv2
+    except ImportError as exc:
+        if isinstance(exc, ModuleNotFoundError) and exc.name == "cv2":
+            raise SystemExit(
+                'ERROR: OpenCV is required. Install it with `uv sync --extra viewer` '
+                'or `pip install "mobir3-usb[viewer]"`.'
+            ) from exc
+        raise SystemExit(f"ERROR: Could not load OpenCV: {exc}") from exc
+    return cv2
 
 
-def _render_y16(y16: np.ndarray, colormap: int | None, scale: int = 3) -> np.ndarray:
+def _render_y16(
+    cv2: ModuleType, y16: np.ndarray, colormap: int | None, scale: int = 3
+) -> np.ndarray:
     """Normalize 16-bit raw thermal data to an 8-bit BGR image using 1st-99th percentile stretch."""
     lo, hi = np.percentile(y16, (1, 99))
     if hi <= lo:
@@ -46,7 +54,12 @@ def _render_y16(y16: np.ndarray, colormap: int | None, scale: int = 3) -> np.nda
     return img
 
 
-def probe_main() -> None:
+def _write_png(cv2: ModuleType, path: Path, image: np.ndarray) -> None:
+    if not cv2.imwrite(str(path), image):
+        raise OSError(f"Could not save PNG to {path}")
+
+
+def probe_main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Probe MobIR 3.0 USB connection and capture 1 frame."
     )
@@ -58,7 +71,8 @@ def probe_main() -> None:
     )
     parser.add_argument("--ep-in", type=lambda x: int(x, 0), default=0x82, help="Bulk IN endpoint")
     parser.add_argument("--save", type=Path, help="Optional PNG path to save the captured frame")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    cv2 = _require_cv2() if args.save else None
 
     try:
         with MobIR3Device(
@@ -82,16 +96,16 @@ def probe_main() -> None:
                 f"Y16 min={int(frame.y16.min())} max={int(frame.y16.max())} "
                 f"mean={float(frame.y16.mean()):.1f}"
             )
-            if args.save:
-                img = _render_y16(frame.y16, cv2.COLORMAP_INFERNO, scale=3)
-                cv2.imwrite(str(args.save), img)
+            if cv2 is not None:
+                img = _render_y16(cv2, frame.y16, cv2.COLORMAP_INFERNO, scale=3)
+                _write_png(cv2, args.save, img)
                 print(f"Saved preview to {args.save}")
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
 
 
-def view_main() -> None:
+def view_main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Live OpenCV viewer for Guide MobIR 3.0.")
     parser.add_argument("--model", choices=sorted(MODELS.keys()), help="Override detected model")
     parser.add_argument("--scale", type=int, default=3, help="Display scale factor (default: 3)")
@@ -101,8 +115,16 @@ def view_main() -> None:
         "--ep-out", type=lambda x: int(x, 0), default=0x02, help="Bulk OUT endpoint"
     )
     parser.add_argument("--ep-in", type=lambda x: int(x, 0), default=0x82, help="Bulk IN endpoint")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    cv2 = _require_cv2()
 
+    colormaps = [
+        ("INFERNO", cv2.COLORMAP_INFERNO),
+        ("HOT", cv2.COLORMAP_HOT),
+        ("JET", cv2.COLORMAP_JET),
+        ("TURBO", cv2.COLORMAP_TURBO),
+        ("GRAY", None),
+    ]
     cmap_idx = 0
     win_name = "MobIR 3.0 Live Thermal"
 
@@ -132,8 +154,8 @@ def view_main() -> None:
                     frame_count = 0
                     t_fps = now
 
-                cmap_name, cmap_val = COLORMAPS[cmap_idx]
-                img = _render_y16(frame.y16, cmap_val, scale=args.scale)
+                cmap_name, cmap_val = colormaps[cmap_idx]
+                img = _render_y16(cv2, frame.y16, cmap_val, scale=args.scale)
                 cv2.putText(
                     img,
                     f"{cam.config.code} | {fps:.1f} FPS | {cmap_name} | "
@@ -151,7 +173,7 @@ def view_main() -> None:
                 if key in (ord("q"), 27):
                     break
                 elif key == ord("c"):
-                    cmap_idx = (cmap_idx + 1) % len(COLORMAPS)
+                    cmap_idx = (cmap_idx + 1) % len(colormaps)
                 elif key == ord("s"):
                     cam.trigger_shutter()
                     print("Triggered shutter")
@@ -167,7 +189,7 @@ def view_main() -> None:
                 elif key == ord("w"):
                     ts = time.strftime("%Y%m%d_%H%M%S")
                     np.save(f"mobir3_{ts}.npy", frame.y16)
-                    cv2.imwrite(f"mobir3_{ts}.png", img)
+                    _write_png(cv2, Path(f"mobir3_{ts}.png"), img)
                     print(f"Saved mobir3_{ts}.npy and mobir3_{ts}.png")
     except KeyboardInterrupt:
         pass

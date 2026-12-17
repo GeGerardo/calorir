@@ -14,8 +14,10 @@ dependencies = [
     "pyusb>=1.2.1",
     "libusb-package>=1.0.26.1",
     "numpy>=1.26",
-    "opencv-python>=4.9",
 ]
+
+[project.optional-dependencies]
+viewer = ["opencv-python>=4.9"]
 
 [dependency-groups]
 dev = [
