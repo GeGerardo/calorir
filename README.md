@@ -76,6 +76,13 @@ Viewer keyboard shortcuts:
 - `w` — save current raw `Y16` frame (`.npy`) and colorized `.png`
 - `q` / `Esc` — quit cleanly (sends stop-stream command)
 
+On exit, the viewer reports average FPS and the longest gap between frames it
+received. These include rendering and key handling time. `dropped_bytes` and
+`bad_end_markers` count parser resynchronization, with `init` covering alignment
+through the first frame and `stream` covering the rest. Initial drops can occur
+when reading starts mid-frame. Zero parser drops do not rule out skipped frames
+or stalls; compare the frame rate and longest gap with the expected cadence.
+
 ## Development & Tests
 
 ```powershell

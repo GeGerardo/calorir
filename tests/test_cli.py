@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from mobir3 import cli
+from mobir3 import Frame, cli
 
 
 @pytest.fixture
@@ -64,3 +64,66 @@ def test_probe_saves_png(mock_camera, tmp_path):
     assert image is not None
     assert image.shape == (3, 6, 3)
     assert image.dtype == np.uint8
+
+
+@pytest.fixture
+def viewer(monkeypatch, mock_camera):
+    cv2 = Mock()
+    cv2.waitKey.return_value = ord("q")
+    monkeypatch.setattr(cli, "_require_cv2", lambda: cv2)
+    monkeypatch.setattr(cli, "_render_y16", Mock(return_value=np.zeros((1, 2, 3), dtype=np.uint8)))
+    return mock_camera, cv2
+
+
+def _frame(y16=None, telemetry=None):
+    if y16 is None:
+        y16 = np.array([[-10, 10]], dtype=np.int16)
+    return Frame(b"", y16, b"", np.zeros(0, dtype=np.int16), telemetry)
+
+
+@pytest.mark.parametrize("error", [None, KeyboardInterrupt, TimeoutError])
+def test_viewer_reports_stream_stats_on_exit(viewer, monkeypatch, capsys, error):
+    camera, cv2 = viewer
+    clock = iter([9.0, 10.0, 10.25])
+    monkeypatch.setattr(cli.time, "monotonic", lambda: next(clock))
+
+    def frames(*, discard_initial, parser):
+        assert discard_initial
+        parser.dropped_bytes = 12
+        yield _frame()
+        parser.dropped_bytes += 7
+        parser.bad_end_markers += 1
+        yield _frame()
+        if error:
+            raise error("stream ended")
+
+    camera.iter_frames.side_effect = frames
+    cv2.waitKey.side_effect = [-1, -1 if error else ord("q")]
+    if error is TimeoutError:
+        with pytest.raises(SystemExit) as exc:
+            cli.view_main([])
+        assert exc.value.code == 1
+    else:
+        cli.view_main([])
+    output, stderr = capsys.readouterr()
+    if error is TimeoutError:
+        assert "ERROR: stream ended" in stderr
+    assert "2 frames | span=0.25s | 4.0 FPS | max_gap=0.250s" in output
+    assert "dropped_bytes=19 (init=12, stream=7)" in output
+    assert "bad_end_markers=1 (init=0, stream=1)" in output
+    cv2.destroyAllWindows.assert_called_once()
+
+
+def test_viewer_reports_timeout_before_first_frame(viewer, capsys):
+    camera, _ = viewer
+
+    def frames(*, discard_initial, parser):
+        parser.dropped_bytes = 10
+        raise TimeoutError("no frame")
+
+    camera.iter_frames.side_effect = frames
+    with pytest.raises(SystemExit):
+        cli.view_main([])
+    output = capsys.readouterr().out
+    assert "0 frames | span=0.00s | 0.0 FPS" in output
+    assert "dropped_bytes=10 | bad_end_markers=0" in output

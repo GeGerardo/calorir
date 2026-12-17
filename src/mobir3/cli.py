@@ -17,6 +17,7 @@ from .protocol import (
     RANGE_INDUSTRY_HIGH,
     RANGE_INDUSTRY_LOW,
     Frame,
+    FrameStreamParser,
 )
 
 
@@ -105,6 +106,28 @@ def probe_main(argv: Sequence[str] | None = None) -> None:
         sys.exit(1)
 
 
+def _format_stream_stats(
+    parser: FrameStreamParser,
+    initial: tuple[int, int] | None,
+    frames: int,
+    duration: float,
+    max_gap: float,
+) -> str:
+    fps = (frames - 1) / duration if frames >= 2 and duration > 0 else 0.0
+    counters = []
+    totals = (parser.dropped_bytes, parser.bad_end_markers)
+    for index, name in enumerate(("dropped_bytes", "bad_end_markers")):
+        total = totals[index]
+        counter = f"{name}={total}"
+        if initial is not None:
+            counter += f" (init={initial[index]}, stream={total - initial[index]})"
+        counters.append(counter)
+    return (
+        f"Stream stats: {frames} frames | span={duration:.2f}s | {fps:.1f} FPS | "
+        f"max_gap={max_gap:.3f}s | {' | '.join(counters)}"
+    )
+
+
 def view_main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Live OpenCV viewer for Guide MobIR 3.0.")
     parser.add_argument("--model", choices=sorted(MODELS.keys()), help="Override detected model")
@@ -127,6 +150,10 @@ def view_main(argv: Sequence[str] | None = None) -> None:
     ]
     cmap_idx = 0
     win_name = "MobIR 3.0 Live Thermal"
+    stream_parser = None
+    initial_sync = None
+    total_frames = 0
+    first_frame_at = last_frame_at = max_gap = 0.0
 
     try:
         with MobIR3Device(
@@ -136,6 +163,7 @@ def view_main(argv: Sequence[str] | None = None) -> None:
             ep_in=args.ep_in,
             model_override=args.model,
         ) as cam:
+            stream_parser = FrameStreamParser(cam.config)
             print(
                 f"Streaming {cam.config.product_name} ({cam.config.code}, "
                 f"{cam.config.ir_width}x{cam.config.ir_height}). "
@@ -146,9 +174,16 @@ def view_main(argv: Sequence[str] | None = None) -> None:
             t_fps = time.monotonic()
             fps = 0.0
 
-            for frame in cam.iter_frames(discard_initial=True):
+            for frame in cam.iter_frames(discard_initial=True, parser=stream_parser):
                 frame_count += 1
                 now = time.monotonic()
+                if total_frames == 0:
+                    initial_sync = (stream_parser.dropped_bytes, stream_parser.bad_end_markers)
+                    first_frame_at = now
+                else:
+                    max_gap = max(max_gap, now - last_frame_at)
+                total_frames += 1
+                last_frame_at = now
                 if now - t_fps >= 1.0:
                     fps = frame_count / (now - t_fps)
                     frame_count = 0
@@ -197,4 +232,11 @@ def view_main(argv: Sequence[str] | None = None) -> None:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
     finally:
+        if stream_parser is not None:
+            print(
+                _format_stream_stats(
+                    stream_parser, initial_sync, total_frames, last_frame_at - first_frame_at,
+                    max_gap,
+                )
+            )
         cv2.destroyAllWindows()
