@@ -133,6 +133,27 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
 
+### Rust USB capture prototype
+
+`rust/crates/mobir3-usb` uses `nusb` for bulk transfers and `mobir3-core` for
+command framing and frame parsing. Live capture and controls were verified on
+Windows 11 with the MobIR 3.0 ES2 (`ZC23A`) and the [WinUSB setup above](#windows-winusb).
+Linux and macOS hardware verification is pending.
+
+From `rust/`, capture one frame, measure sustained capture, or exercise the controls:
+
+```powershell
+cargo run --release --locked -p mobir3-usb --bin mobir3-probe
+cargo run --release --locked -p mobir3-usb --bin mobir3-probe -- --duration 30 --discard-initial
+cargo run --release --locked -p mobir3-usb --bin mobir3-probe -- --frames 300 --discard-initial --low-at 15 --shutter-at 45 --nuc-at 90 --high-at 135 --low-at 220
+```
+
+Close other camera apps before running the probe. It reports signed Y16 counts,
+changes in reported range and shutter status, FPS, longest frame gap, and parser
+resync counters. `--duration` starts at the first valid frame, and scripted controls
+are sent after receiving the specified one-based frame number. Use `--help` for
+connection and timeout options.
+
 ## Documentation
 
 - [`docs/camera-specs.md`](docs/camera-specs.md) — manufacturer specifications for the ES2 and ES2+, plus feature follow-ups.
