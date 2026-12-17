@@ -9,6 +9,9 @@ build/
 venv/
 .pytest_cache/
 
+# Rust workspace build output
+/rust/target/
+
 # Local notes & raw captures
 HANDOFF.md
 *.raw
