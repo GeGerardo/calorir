@@ -2,8 +2,10 @@
 
 import argparse
 import time
+from contextlib import closing, suppress
 
 import numpy as np
+from usb.core import USBError
 
 from mobir3 import MobIR3Device
 from mobir3.protocol import RANGE_INDUSTRY_HIGH, RANGE_INDUSTRY_LOW
@@ -13,11 +15,10 @@ ROI = np.s_[80:112, 112:144]
 
 def capture_counts(camera: MobIR3Device, range_id: int) -> tuple[float, float]:
     """Measure the median ROI count and log raw ParamLine[88] for drift comparisons."""
-    frames = camera.iter_frames()
     counts = []
     sensor_words = []
     start = time.monotonic()
-    try:
+    with closing(camera.iter_frames()) as frames:
         for frame in frames:
             elapsed = time.monotonic() - start
             if elapsed > 10:
@@ -32,14 +33,21 @@ def capture_counts(camera: MobIR3Device, range_id: int) -> tuple[float, float]:
             counts.append(float(np.median(frame.y16[ROI])))
             sensor_words.append(int(frame.param_line[88]))
             if len(counts) == 30:
-                return float(np.median(counts)), float(np.median(sensor_words))
-    finally:
-        frames.close()
-        camera.stop_stream()
-    raise RuntimeError("Frame stream ended before the sample was ready")
+                break
+        else:
+            raise RuntimeError("Frame stream ended before the sample was ready")
+    camera.stop_stream()
+    return float(np.median(counts)), float(np.median(sensor_words))
 
 
-def collect(camera: MobIR3Device, range_id: int, label: str) -> tuple[float, float]:
+def collect(
+    camera: MobIR3Device,
+    range_id: int,
+    label: str,
+    *,
+    bounds: tuple[float, float] | None = None,
+    exclude_c: float | None = None,
+) -> tuple[float, float]:
     while True:
         value = input(f"{label}: center the target and enter its measured temperature (°C): ")
         try:
@@ -47,9 +55,16 @@ def collect(camera: MobIR3Device, range_id: int, label: str) -> tuple[float, flo
         except ValueError:
             print("Enter a numerical temperature.")
             continue
-        if np.isfinite(reference_c):
-            break
-        print("Enter a finite temperature.")
+        if not np.isfinite(reference_c):
+            print("Enter a finite temperature.")
+            continue
+        if bounds is not None and not bounds[0] < reference_c < bounds[1]:
+            print(f"Enter a temperature strictly between {bounds[0]:g} and {bounds[1]:g} °C.")
+            continue
+        if reference_c == exclude_c:
+            print(f"Enter a different temperature from {reference_c:g} °C.")
+            continue
+        break
 
     counts, sensor_word = capture_counts(camera, range_id)
     print(f"  {reference_c:.2f} °C, Y16 median {counts:.1f}, ParamLine[88] {sensor_word:.1f}")
@@ -98,14 +113,24 @@ def main() -> int:
             parser.error("The spike requires a ZC23A camera")
         try:
             camera.set_measure_range(range_id)
-            calibration = [collect(camera, range_id, f"Calibration endpoint {i}") for i in (1, 2)]
-            holdout = [collect(camera, range_id, f"Held-out target {i}") for i in (1, 2)]
-        finally:
+            first = collect(camera, range_id, "Calibration endpoint 1")
+            second = collect(camera, range_id, "Calibration endpoint 2", exclude_c=first[1])
+            if first[0] == second[0]:
+                parser.error("The calibration endpoints have the same Y16 count")
+
+            bounds = (min(first[1], second[1]), max(first[1], second[1]))
+            target1 = collect(camera, range_id, "Held-out target 1", bounds=bounds)
+            target2 = collect(
+                camera, range_id, "Held-out target 2", bounds=bounds, exclude_c=target1[1]
+            )
+        except BaseException:
+            with suppress(USBError):
+                camera.set_measure_range(RANGE_INDUSTRY_LOW)
+            raise
+        else:
             camera.set_measure_range(RANGE_INDUSTRY_LOW)
 
-    if len({temperature for _, temperature in holdout}) != len(holdout):
-        parser.error("Held-out target temperatures must be distinct")
-    return 0 if validate(calibration, holdout) else 1
+    return 0 if validate([first, second], [target1, target2]) else 1
 
 
 if __name__ == "__main__":
