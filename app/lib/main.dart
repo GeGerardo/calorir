@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
+import 'android_camera_backend.dart';
 import 'camera_backend.dart';
 import 'src/rust/frb_generated.dart';
 import 'viewer.dart';
@@ -7,7 +10,10 @@ import 'viewer.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
-  runApp(const Mobir3App(backend: RustCameraBackend()));
+  final backend = Platform.isAndroid
+      ? AndroidCameraBackend()
+      : const RustCameraBackend();
+  runApp(Mobir3App(backend: backend));
 }
 
 class Mobir3App extends StatelessWidget {

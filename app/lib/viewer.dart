@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -36,6 +37,9 @@ class _ThermalViewerState extends State<ThermalViewer> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
+      onStateChange: (_) {
+        if (_androidInBackground) _startDisconnect();
+      },
       onExitRequested: () async {
         try {
           await (_connecting ?? Future<void>.value()).timeout(
@@ -92,13 +96,26 @@ class _ThermalViewerState extends State<ThermalViewer> {
         ..stop();
       _previewFrames = 0;
       _session = id;
-      _startPolling();
+      if (_androidInBackground) {
+        _startDisconnect();
+      } else {
+        _startPolling();
+      }
     } catch (error) {
       _error = error.toString();
     } finally {
       if (mounted) setState(() => _connecting = null);
     }
   }
+
+  bool get _androidInBackground =>
+      defaultTargetPlatform == TargetPlatform.android &&
+      switch (WidgetsBinding.instance.lifecycleState) {
+        AppLifecycleState.hidden ||
+        AppLifecycleState.paused ||
+        AppLifecycleState.detached => true,
+        _ => false,
+      };
 
   void _startPolling() {
     _timer = Timer.periodic(
@@ -302,104 +319,121 @@ class _ThermalViewerState extends State<ThermalViewer> {
         autofocus: true,
         child: Scaffold(
           appBar: AppBar(title: const Text('MobIR 3.0 Thermal Viewer')),
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+          body: SafeArea(
+            top: false,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    FilledButton(
-                      onPressed: disconnecting || _connecting != null
-                          ? null
-                          : _session != null
-                          ? _startDisconnect
-                          : _startConnect,
-                      child: Text(
-                        _session != null
-                            ? 'Disconnect'
-                            : _error != null
-                            ? 'Reconnect'
-                            : 'Connect',
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilledButton(
+                          onPressed: disconnecting || _connecting != null
+                              ? null
+                              : _session != null
+                              ? _startDisconnect
+                              : _startConnect,
+                          child: Text(
+                            _session != null
+                                ? 'Disconnect'
+                                : _error != null
+                                ? 'Reconnect'
+                                : 'Connect',
+                          ),
+                        ),
+                        _control('Shutter', CameraCommand.shutter),
+                        _control('NUC', CameraCommand.nuc),
+                        _control('Low', CameraCommand.low),
+                        _control('High', CameraCommand.high),
+                        OutlinedButton(
+                          onPressed: _streaming ? _cyclePalette : null,
+                          child: Text(_paletteName(_palette)),
+                        ),
+                        FilterChip(
+                          label: const Text('Minimum contrast span'),
+                          selected: _minSpan,
+                          onSelected: _streaming
+                              ? (enabled) =>
+                                    unawaited(_setOptions(_palette, enabled))
+                              : null,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ColoredBox(
+                        color: Colors.black,
+                        child: Center(
+                          child: _image == null || !_streaming
+                              ? Text(
+                                  status,
+                                  style: const TextStyle(color: Colors.white),
+                                )
+                              : SizedBox.expand(
+                                  child: RawImage(
+                                    image: _image,
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                        ),
                       ),
                     ),
-                    _control('Shutter', CameraCommand.shutter),
-                    _control('NUC', CameraCommand.nuc),
-                    _control('Low', CameraCommand.low),
-                    _control('High', CameraCommand.high),
-                    OutlinedButton(
-                      onPressed: _streaming ? _cyclePalette : null,
-                      child: Text(_paletteName(_palette)),
-                    ),
-                    FilterChip(
-                      label: const Text('Minimum contrast span'),
-                      selected: _minSpan,
-                      onSelected: _streaming
-                          ? (enabled) =>
-                                unawaited(_setOptions(_palette, enabled))
-                          : null,
+                    const SizedBox(height: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxHeight / 3,
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              [
+                                status,
+                                ?_snapshot?.model,
+                                if (frame != null && _streaming) ...[
+                                  ?frame.reportedRange,
+                                  if (!frame.telemetryAvailable)
+                                    'Shutter telemetry unavailable',
+                                  if (frame.stuck)
+                                    '[STUCK 0x${frame.shutterFlags!.toRadixString(16).padLeft(4, '0')}]'
+                                  else if ((frame.shutterFlags ?? 0) != 0)
+                                    '[SHUTTER]',
+                                  'Y16 [${frame.minY16}..${frame.maxY16}]',
+                                  _minSpan ? 'Span ≥ 64' : 'Span auto',
+                                ],
+                              ].join(' | '),
+                            ),
+                            if (_error case final error?)
+                              Text(
+                                error,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            if (stats != null)
+                              Text(
+                                '${stats.frames} frames in ${stats.seconds.toStringAsFixed(2)} s | '
+                                'Camera ${stats.cameraFps.toStringAsFixed(1)} FPS | '
+                                'Preview ${fps.toStringAsFixed(1)} FPS | '
+                                'Max gap ${stats.maxGap.toStringAsFixed(3)} s | '
+                                'Preview skips ${stats.uiDroppedFrames}\n'
+                                'Parser drops ${stats.streamDroppedBytes} (initial ${stats.initialDroppedBytes}) | '
+                                'Bad end markers ${stats.streamBadEndMarkers} (initial ${stats.initialBadEndMarkers})'
+                                '${stats.sinceLastFrame == null ? '' : ' | Since last frame ${stats.sinceLastFrame!.toStringAsFixed(3)} s'}',
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ColoredBox(
-                    color: Colors.black,
-                    child: Center(
-                      child: _image == null || !_streaming
-                          ? Text(
-                              status,
-                              style: const TextStyle(color: Colors.white),
-                            )
-                          : SizedBox.expand(
-                              child: RawImage(
-                                image: _image,
-                                fit: BoxFit.contain,
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  [
-                    status,
-                    ?_snapshot?.model,
-                    if (frame != null && _streaming) ...[
-                      ?frame.reportedRange,
-                      if (!frame.telemetryAvailable)
-                        'Shutter telemetry unavailable',
-                      if (frame.stuck)
-                        '[STUCK 0x${frame.shutterFlags!.toRadixString(16).padLeft(4, '0')}]'
-                      else if ((frame.shutterFlags ?? 0) != 0)
-                        '[SHUTTER]',
-                      'Y16 [${frame.minY16}..${frame.maxY16}]',
-                      _minSpan ? 'Span ≥ 64' : 'Span auto',
-                    ],
-                  ].join(' | '),
-                ),
-                if (_error case final error?)
-                  Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                if (stats != null)
-                  Text(
-                    '${stats.frames} frames in ${stats.seconds.toStringAsFixed(2)} s | '
-                    'Camera ${stats.cameraFps.toStringAsFixed(1)} FPS | '
-                    'Preview ${fps.toStringAsFixed(1)} FPS | '
-                    'Max gap ${stats.maxGap.toStringAsFixed(3)} s | '
-                    'Preview skips ${stats.uiDroppedFrames}\n'
-                    'Parser drops ${stats.streamDroppedBytes} (initial ${stats.initialDroppedBytes}) | '
-                    'Bad end markers ${stats.streamBadEndMarkers} (initial ${stats.initialBadEndMarkers})'
-                    '${stats.sinceLastFrame == null ? '' : ' | Since last frame ${stats.sinceLastFrame!.toStringAsFixed(3)} s'}',
-                  ),
-              ],
+              ),
             ),
           ),
         ),

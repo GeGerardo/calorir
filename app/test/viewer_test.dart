@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,11 +16,14 @@ class FakeCamera implements CameraBackend {
   String? disconnectError;
   PreviewFrame? preview;
   Completer<CameraSnapshot>? pendingPoll;
+  Completer<void>? pendingConnect;
+  var disconnects = 0;
   final commands = <CameraCommand>[];
   final options = <(Palette, bool)>[];
 
   @override
   Future<int> connect(Palette palette, bool minSpan) async {
+    await pendingConnect?.future;
     phase = CameraPhase.streaming;
     error = null;
     return ++connections;
@@ -27,6 +31,7 @@ class FakeCamera implements CameraBackend {
 
   @override
   Future<void> disconnect(int id) async {
+    disconnects++;
     if (disconnectError case final error?) throw StateError(error);
     phase = CameraPhase.disconnected;
   }
@@ -71,6 +76,64 @@ class FakeCamera implements CameraBackend {
 }
 
 void main() {
+  testWidgets(
+    'stops an Android session when backgrounded during connect or streaming',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      final camera = FakeCamera()..pendingConnect = Completer<void>();
+      await tester.pumpWidget(Mobir3App(backend: camera));
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      expect(camera.disconnects, 0);
+      camera.pendingConnect!.complete();
+      await tester.pump();
+      expect(camera.disconnects, 1);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(find.text('Streaming | ZC23A'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(camera.disconnects, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(camera.disconnects, 2);
+    },
+  );
+
+  for (final size in [const Size(360, 800), const Size(800, 360)]) {
+    testWidgets('fits the preview and an error at $size', (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final camera = FakeCamera();
+      await tester.pumpWidget(Mobir3App(backend: camera));
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      camera.phase = CameraPhase.disconnected;
+      camera.error = 'Could not open the camera. Check the USB connection and try reconnecting.';
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Reconnect'), findsOneWidget);
+    });
+  }
+
   testWidgets('ignores held camera shortcuts and clears a recovered error', (
     tester,
   ) async {
