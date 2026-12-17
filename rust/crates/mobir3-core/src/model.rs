@@ -68,7 +68,7 @@ impl Model {
                 read_chunk_size: 4_608,
                 clean_chunks: 20,
                 package_low_size: 211_630,
-                package_high_size: 326_130,
+                package_high_size: 326_430,
             },
         }
     }

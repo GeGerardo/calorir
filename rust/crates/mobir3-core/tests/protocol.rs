@@ -85,6 +85,57 @@ fn detects_model_from_ascii_prefix() {
     }
 }
 
+#[test]
+fn model_configs_match_python() {
+    // See src/mobir3/protocol.py and the frame geometry table in docs/protocol.md.
+    for (model, expected) in [
+        (
+            Model::Zc23a,
+            ModelConfig {
+                ir_width: 256,
+                ir_height: 192,
+                vis_width: 0,
+                vis_height: 0,
+                param_size: 1_470,
+                read_chunk_size: 7_680,
+                clean_chunks: 52,
+                package_low_size: 748_558,
+                package_high_size: 885_758,
+            },
+        ),
+        (
+            Model::Zc23b,
+            ModelConfig {
+                ir_width: 256,
+                ir_height: 192,
+                vis_width: 800,
+                vis_height: 600,
+                param_size: 1_342,
+                read_chunk_size: 65_536,
+                clean_chunks: 50,
+                package_low_size: 748_558,
+                package_high_size: 885_758,
+            },
+        ),
+        (
+            Model::Zc23c,
+            ModelConfig {
+                ir_width: 120,
+                ir_height: 90,
+                vis_width: 0,
+                vis_height: 0,
+                param_size: 1_374,
+                read_chunk_size: 4_608,
+                clean_chunks: 20,
+                package_low_size: 211_630,
+                package_high_size: 326_430,
+            },
+        ),
+    ] {
+        assert_eq!(model.config(), expected, "{model:?}");
+    }
+}
+
 fn synthetic_frame(model: Model) -> Vec<u8> {
     let cfg = model.config();
     let mut raw = vec![0; cfg.frame_size()];

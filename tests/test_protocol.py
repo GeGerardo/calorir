@@ -6,12 +6,22 @@ import numpy as np
 import pytest
 
 from mobir3.protocol import (
+    CMD_EXPORT,
     CMD_EXPORT_STATE,
+    CMD_GUOGAI,
+    CMD_NUC,
+    CMD_RESET,
+    CMD_SET_MEASURE_RANGE,
+    CMD_SHUTTER,
     CMD_STOP_USB,
     FRAME_END_MAGIC,
     FRAME_START_MAGIC,
     MODELS,
+    RANGE_INDUSTRY_HIGH,
+    RANGE_INDUSTRY_LOW,
+    RAW_CMD_DEVICE_TYPE,
     FrameStreamParser,
+    build_command,
     build_int_command,
     decode_telemetry,
     detect_model_from_serial,
@@ -24,17 +34,43 @@ def test_guide_crc32_zeros_is_zero():
     assert guide_crc32(b"\x00\x00\x00\x00") == 0
 
 
-def test_guide_crc32_known_vector():
+def test_guide_crc32_known_vectors():
     # With init=0, xorout=0, single byte 0x01 yields table[1] = 0x77073096
     assert guide_crc32(b"\x01") == 0x77073096
+    assert guide_crc32(b"123456789") == 0x2DFD2D88
 
 
-def test_exact_stop_and_start_commands():
-    assert build_int_command(CMD_STOP_USB, 0) == bytes.fromhex(
-        "02 02 00 00 04 00 00 00 00 00 00 00 00 00 00 00 03"
-    )
-    assert build_int_command(CMD_EXPORT_STATE, 0) == bytes.fromhex(
-        "02 3e 00 00 04 00 00 00 00 00 00 00 00 00 00 00 03"
+@pytest.mark.parametrize(
+    ("cmd_id", "value", "expected"),
+    [
+        (CMD_STOP_USB, 0, "02 02 00 00 04 00 00 00 00 00 00 00 00 00 00 00 03"),
+        (CMD_EXPORT_STATE, 0, "02 3e 00 00 04 00 00 00 00 00 00 00 00 00 00 00 03"),
+        (CMD_RESET, 0, "02 13 00 00 04 00 00 00 00 00 00 00 00 00 00 00 03"),
+        (CMD_SHUTTER, 2, "02 15 00 00 04 00 00 00 8b c8 09 aa 02 00 00 00 03"),
+        (CMD_NUC, 3, "02 15 00 00 04 00 00 00 ee af b5 12 03 00 00 00 03"),
+        (
+            CMD_SET_MEASURE_RANGE,
+            RANGE_INDUSTRY_LOW,
+            "02 20 01 00 04 00 00 00 65 67 bc b8 01 00 00 00 03",
+        ),
+        (
+            CMD_SET_MEASURE_RANGE,
+            RANGE_INDUSTRY_HIGH,
+            "02 20 01 00 04 00 00 00 8b c8 09 aa 02 00 00 00 03",
+        ),
+        (CMD_EXPORT, RANGE_INDUSTRY_LOW, "02 3b 00 00 04 00 00 00 65 67 bc b8 01 00 00 00 03"),
+        (CMD_EXPORT, RANGE_INDUSTRY_HIGH, "02 3b 00 00 04 00 00 00 8b c8 09 aa 02 00 00 00 03"),
+        (CMD_GUOGAI, 0, "02 5a 00 00 04 00 00 00 00 00 00 00 00 00 00 00 03"),
+    ],
+)
+def test_exact_int_commands(cmd_id: bytes, value: int, expected: str):
+    assert build_int_command(cmd_id, value) == bytes.fromhex(expected)
+
+
+def test_exact_raw_probe_and_custom_command():
+    assert RAW_CMD_DEVICE_TYPE == bytes.fromhex("ff 55 02 00 ee 20")
+    assert build_command(b"\x11\x22", b"\xf1\x00\x80") == bytes.fromhex(
+        "02 11 22 00 03 00 00 00 c7 9a be 59 f1 00 80 03"
     )
 
 
