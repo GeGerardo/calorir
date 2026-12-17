@@ -73,8 +73,14 @@ Viewer keyboard shortcuts:
 - `s` — trigger mechanical shutter
 - `n` — trigger NUC
 - `l` / `h` — switch to Low / High temperature range
+- `m` — toggle the minimum display contrast span (raw counts)
 - `w` — save current raw `Y16` frame (`.npy`) and colorized `.png`
 - `q` / `Esc` — quit cleanly (sends stop-stream command)
+
+The viewer stretches the 1st–99th percentile of each image, using a minimum
+span of 64 raw counts by default to limit noise amplification in near-uniform
+scenes. Set `--min-span` to adjust the floor, or `--min-span 0` to start with
+the floor off (`m` then enables the default). This only affects the preview.
 
 On exit, the viewer reports average FPS and the longest gap between frames it
 received. These include rendering and key handling time. `dropped_bytes` and

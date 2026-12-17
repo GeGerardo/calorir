@@ -127,3 +127,45 @@ def test_viewer_reports_timeout_before_first_frame(viewer, capsys):
     output = capsys.readouterr().out
     assert "0 frames | span=0.00s | 0.0 FPS" in output
     assert "dropped_bytes=10 | bad_end_markers=0" in output
+
+
+def test_normalize_y16_limits_gain_only_when_enabled():
+    flat = np.full((2, 3), -50, dtype=np.int16)
+    narrow = np.array([[-55, -50, -45]], dtype=np.int16)
+    wide = narrow * 10
+    np.testing.assert_array_equal(cli._normalize_y16(flat), 0)
+    np.testing.assert_array_equal(cli._normalize_y16(flat, min_span=64), 127)
+    np.testing.assert_array_equal(cli._normalize_y16(narrow, min_span=64), [[107, 127, 147]])
+    np.testing.assert_array_equal(
+        cli._normalize_y16(wide, min_span=64), cli._normalize_y16(wide)
+    )
+
+
+def test_render_y16_applies_floor_in_grayscale():
+    cv2 = pytest.importorskip("cv2", exc_type=ModuleNotFoundError)
+    image = cli._render_y16(cv2, _frame().y16, None, scale=1, min_span=64)
+    np.testing.assert_array_equal(image, [[[87, 87, 87], [167, 167, 167]]])
+
+
+@pytest.mark.parametrize(
+    ("args", "spans"),
+    [([], [64, 0, 64]), (["--min-span", "32"], [32, 0, 32]), (["--min-span", "0"], [0, 64, 0])],
+)
+def test_viewer_toggles_min_span(viewer, args, spans):
+    camera, cv2 = viewer
+    camera.iter_frames.return_value = iter([_frame()] * 3)
+    cv2.waitKey.side_effect = [ord("m"), ord("m"), ord("q")]
+
+    cli.view_main(args)
+
+    assert [call.kwargs["min_span"] for call in cli._render_y16.call_args_list] == spans
+
+
+@pytest.mark.parametrize("span", ["-1", "inf", "nan"])
+def test_viewer_rejects_invalid_min_span_before_opencv(monkeypatch, span):
+    require_cv2 = Mock()
+    monkeypatch.setattr(cli, "_require_cv2", require_cv2)
+    with pytest.raises(SystemExit) as exc:
+        cli.view_main(["--min-span", span])
+    assert exc.value.code == 2
+    require_cv2.assert_not_called()

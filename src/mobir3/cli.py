@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 import time
 from collections.abc import Sequence
@@ -20,6 +21,8 @@ from .protocol import (
     FrameStreamParser,
 )
 
+DEFAULT_MIN_SPAN = 64
+
 
 def _require_cv2() -> ModuleType:
     try:
@@ -34,14 +37,21 @@ def _require_cv2() -> ModuleType:
     return cv2
 
 
-def _render_y16(
-    cv2: ModuleType, y16: np.ndarray, colormap: int | None, scale: int = 3
-) -> np.ndarray:
-    """Normalize 16-bit raw thermal data to an 8-bit BGR image using 1st-99th percentile stretch."""
+def _normalize_y16(y16: np.ndarray, *, min_span: float = 0) -> np.ndarray:
+    """Stretch the 1st–99th percentiles, optionally limiting display gain."""
     lo, hi = np.percentile(y16, (1, 99))
+    if hi - lo < min_span:
+        midpoint = (lo + hi) / 2
+        lo, hi = midpoint - min_span / 2, midpoint + min_span / 2
     if hi <= lo:
         hi = lo + 1
-    norm = np.clip((y16.astype(np.float32) - lo) * (255.0 / (hi - lo)), 0, 255).astype(np.uint8)
+    return np.clip((y16.astype(np.float32) - lo) * (255.0 / (hi - lo)), 0, 255).astype(np.uint8)
+
+
+def _render_y16(
+    cv2: ModuleType, y16: np.ndarray, colormap: int | None, scale: int = 3, *, min_span: float = 0
+) -> np.ndarray:
+    norm = _normalize_y16(y16, min_span=min_span)
     if colormap is None:
         img = cv2.cvtColor(norm, cv2.COLOR_GRAY2BGR)
     else:
@@ -132,6 +142,10 @@ def view_main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Live OpenCV viewer for Guide MobIR 3.0.")
     parser.add_argument("--model", choices=sorted(MODELS.keys()), help="Override detected model")
     parser.add_argument("--scale", type=int, default=3, help="Display scale factor (default: 3)")
+    parser.add_argument(
+        "--min-span", type=float, default=DEFAULT_MIN_SPAN,
+        help=f"Minimum contrast span in raw counts (default: {DEFAULT_MIN_SPAN}; 0 disables)",
+    )
     parser.add_argument("--interface", type=int, default=0, help="USB interface (default: 0)")
     parser.add_argument("--alt", type=int, default=0, help="Alternate setting (default: 0)")
     parser.add_argument(
@@ -139,6 +153,10 @@ def view_main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--ep-in", type=lambda x: int(x, 0), default=0x82, help="Bulk IN endpoint")
     args = parser.parse_args(argv)
+    if not math.isfinite(args.min_span) or args.min_span < 0:
+        parser.error("--min-span must be finite and non-negative")
+    min_span = args.min_span
+    enabled_span = min_span or DEFAULT_MIN_SPAN
     cv2 = _require_cv2()
 
     colormaps = [
@@ -168,7 +186,7 @@ def view_main(argv: Sequence[str] | None = None) -> None:
                 f"Streaming {cam.config.product_name} ({cam.config.code}, "
                 f"{cam.config.ir_width}x{cam.config.ir_height}). "
                 "Keys: [c] colormap, [s] shutter, [n] NUC, [l/h] low/high range, "
-                "[w] save, [q] quit."
+                "[m] min contrast span, [w] save, [q] quit."
             )
             frame_count = 0
             t_fps = time.monotonic()
@@ -190,7 +208,7 @@ def view_main(argv: Sequence[str] | None = None) -> None:
                     t_fps = now
 
                 cmap_name, cmap_val = colormaps[cmap_idx]
-                img = _render_y16(cv2, frame.y16, cmap_val, scale=args.scale)
+                img = _render_y16(cv2, frame.y16, cmap_val, scale=args.scale, min_span=min_span)
                 cv2.putText(
                     img,
                     f"{cam.config.code} | {fps:.1f} FPS | {cmap_name} | "
@@ -209,6 +227,10 @@ def view_main(argv: Sequence[str] | None = None) -> None:
                     break
                 elif key == ord("c"):
                     cmap_idx = (cmap_idx + 1) % len(colormaps)
+                elif key == ord("m"):
+                    min_span = 0 if min_span else enabled_span
+                    span_label = f"{min_span:g} counts" if min_span else "off"
+                    print(f"Minimum contrast span: {span_label}")
                 elif key == ord("s"):
                     cam.trigger_shutter()
                     print("Triggered shutter")
