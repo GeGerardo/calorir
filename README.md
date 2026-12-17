@@ -118,6 +118,21 @@ command sent at the start of a phase; it does not mark when the camera applied i
 The 15 ASCII serial bytes at offset 382 in each captured `ParamLine` were zeroed;
 the other frame bytes were preserved in the saved header, Y16, and ParamLine arrays.
 
+### Rust protocol core
+
+`rust/crates/mobir3-core` ports command framing, frame parsing, and ZC23A
+telemetry without USB, UI, or runtime crate dependencies. Its tests use the same
+scrubbed ZC23A capture as Python and run without a camera. With `rustup` installed,
+run the following from the repository root to use the toolchain pinned in
+`rust/rust-toolchain.toml`:
+
+```powershell
+cd rust
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+```
+
 ## Documentation
 
 - [`docs/camera-specs.md`](docs/camera-specs.md) — manufacturer specifications for the ES2 and ES2+, plus feature follow-ups.
