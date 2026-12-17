@@ -73,7 +73,9 @@ def viewer(monkeypatch, mock_camera):
     cv2.getTextSize.return_value = ((200, 15), 0)
     cv2.waitKey.return_value = ord("q")
     monkeypatch.setattr(cli, "_require_cv2", lambda: cv2)
-    monkeypatch.setattr(cli, "_render_y16", Mock(return_value=np.zeros((1, 2, 3), dtype=np.uint8)))
+    monkeypatch.setattr(
+        cli, "_render_y16", Mock(return_value=np.zeros((192, 256, 3), dtype=np.uint8))
+    )
     return mock_camera, cv2
 
 
@@ -86,7 +88,7 @@ def _frame(y16=None, telemetry=None):
 @pytest.mark.parametrize("error", [None, KeyboardInterrupt, TimeoutError])
 def test_viewer_reports_stream_stats_on_exit(viewer, monkeypatch, capsys, error):
     camera, cv2 = viewer
-    clock = iter([9.0, 10.0, 10.25])
+    clock = iter([9.0, 10.0, 10.25, 20.25])
     monkeypatch.setattr(cli.time, "monotonic", lambda: next(clock))
 
     def frames(*, discard_initial, parser):
@@ -110,6 +112,9 @@ def test_viewer_reports_stream_stats_on_exit(viewer, monkeypatch, capsys, error)
     output, stderr = capsys.readouterr()
     if error is TimeoutError:
         assert "ERROR: stream ended" in stderr
+        assert "since_last_frame=10.000s" in output
+    else:
+        assert "since_last_frame" not in output
     assert "2 frames | span=0.25s | 4.0 FPS | max_gap=0.250s" in output
     assert "dropped_bytes=19 (init=12, stream=7)" in output
     assert "bad_end_markers=1 (init=0, stream=1)" in output
@@ -129,6 +134,7 @@ def test_viewer_reports_timeout_before_first_frame(viewer, capsys):
     output = capsys.readouterr().out
     assert "0 frames | span=0.00s | 0.0 FPS" in output
     assert "dropped_bytes=10 | bad_end_markers=0" in output
+    assert "since_last_frame" not in output
 
 
 def test_normalize_y16_limits_gain_only_when_enabled():
@@ -147,6 +153,33 @@ def test_render_y16_applies_floor_in_grayscale():
     cv2 = pytest.importorskip("cv2", exc_type=ModuleNotFoundError)
     image = cli._render_y16(cv2, _frame().y16, None, scale=1, min_span=64)
     np.testing.assert_array_equal(image, [[[87, 87, 87], [167, 167, 167]]])
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "headline"),
+    [
+        (120, 90, "ZC23C | 30.0 FPS | INFERNO"),
+        (256, 192, "ZC23A | High | 30.0 FPS | TURBO | [STUCK 0x0005]"),
+    ],
+)
+def test_viewer_hud_wraps_at_native_resolution(width, height, headline):
+    cv2 = pytest.importorskip("cv2", exc_type=ModuleNotFoundError)
+    painter = Mock(wraps=cv2, FONT_HERSHEY_SIMPLEX=cv2.FONT_HERSHEY_SIMPLEX, LINE_AA=cv2.LINE_AA)
+    img = np.zeros((height, width, 3), dtype=np.uint8)
+    details = "Y16 [-32768..32767] | Span>=1.235e-308"
+
+    cli._draw_viewer_hud(painter, img, (headline, details))
+
+    foreground = painter.putText.call_args_list[1::2]
+    assert len(foreground) > 2
+    assert " | ".join(call.args[1] for call in foreground) == f"{headline} | {details}"
+    for call in foreground:
+        _, text, (x, y), font, scale, _, thickness, _ = call.args
+        (text_width, text_height), baseline = cv2.getTextSize(text, font, scale, thickness)
+        assert scale >= 0.4
+        assert x + text_width <= width
+        assert 0 < y - text_height < y + baseline < height
+    assert img.max() > 0
 
 
 @pytest.mark.parametrize(

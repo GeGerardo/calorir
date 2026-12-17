@@ -124,6 +124,7 @@ def _format_stream_stats(
     frames: int,
     duration: float,
     max_gap: float,
+    failure_gap: float | None,
 ) -> str:
     fps = (frames - 1) / duration if frames >= 2 and duration > 0 else 0.0
     counters = []
@@ -134,9 +135,10 @@ def _format_stream_stats(
         if initial is not None:
             counter += f" (init={initial[index]}, stream={total - initial[index]})"
         counters.append(counter)
+    trailing = "" if failure_gap is None else f" | since_last_frame={failure_gap:.3f}s"
     return (
         f"Stream stats: {frames} frames | span={duration:.2f}s | {fps:.1f} FPS | "
-        f"max_gap={max_gap:.3f}s | {' | '.join(counters)}"
+        f"max_gap={max_gap:.3f}s{trailing} | {' | '.join(counters)}"
     )
 
 
@@ -171,11 +173,25 @@ class _FreezeMask:
 
 def _draw_viewer_hud(cv2: ModuleType, img: np.ndarray, lines: tuple[str, str]) -> None:
     font = cv2.FONT_HERSHEY_SIMPLEX
-    for y, line in zip((22, 43), lines, strict=True):
-        (width, _), _ = cv2.getTextSize(line, font, 0.6, 1)
-        scale = 0.6 * min(1.0, max(1, img.shape[1] - 16) / width)
-        cv2.putText(img, line, (8, y), font, scale, (0, 0, 0), 3, cv2.LINE_AA)
-        cv2.putText(img, line, (8, y), font, scale, (255, 255, 255), 1, cv2.LINE_AA)
+    compact = img.shape[1] < 192
+    scale, margin, step, outline = (0.4, 2, 16, 2) if compact else (0.6, 8, 21, 3)
+    available = img.shape[1] - 2 * margin
+    rows = []
+    for line in lines:
+        row = ""
+        for field in line.split(" | "):
+            candidate = f"{row} | {field}" if row else field
+            (width, _), _ = cv2.getTextSize(candidate, font, scale, 1)
+            if row and width > available:
+                rows.append(row)
+                candidate = field
+            row = candidate
+        rows.append(row)
+
+    for index, row in enumerate(rows, start=1):
+        origin = (margin, index * step)
+        cv2.putText(img, row, origin, font, scale, (0, 0, 0), outline, cv2.LINE_AA)
+        cv2.putText(img, row, origin, font, scale, (255, 255, 255), 1, cv2.LINE_AA)
 
 
 def view_main(argv: Sequence[str] | None = None) -> None:
@@ -214,6 +230,7 @@ def view_main(argv: Sequence[str] | None = None) -> None:
     initial_sync = None
     total_frames = 0
     first_frame_at = last_frame_at = max_gap = 0.0
+    failure_gap = None
 
     try:
         with MobIR3Device(
@@ -273,7 +290,7 @@ def view_main(argv: Sequence[str] | None = None) -> None:
                     status = f" | [STUCK 0x{display.shutter_flags:04x}]"
                 elif display.shutter_flags:
                     status = " | [SHUTTER]"
-                span_label = f"Span>={min_span:g}" if min_span else "Span=auto"
+                span_label = f"Span>={min_span:.4g}" if min_span else "Span=auto"
 
                 cmap_name, cmap_val = colormaps[cmap_idx]
                 img = _render_y16(cv2, y16, cmap_val, scale=args.scale, min_span=min_span)
@@ -316,6 +333,8 @@ def view_main(argv: Sequence[str] | None = None) -> None:
     except KeyboardInterrupt:
         pass
     except Exception as exc:
+        if total_frames:
+            failure_gap = time.monotonic() - last_frame_at
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
     finally:
@@ -327,6 +346,7 @@ def view_main(argv: Sequence[str] | None = None) -> None:
                     total_frames,
                     last_frame_at - first_frame_at,
                     max_gap,
+                    failure_gap,
                 )
             )
         cv2.destroyAllWindows()

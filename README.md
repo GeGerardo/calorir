@@ -89,7 +89,9 @@ five seconds of stuck status the viewer shows incoming frames and marks the
 status `[STUCK]`. `w` saves the displayed frame's raw counts and its preview.
 
 On exit, the viewer reports average FPS and the longest gap between frames it
-received. These include rendering and key handling time. `dropped_bytes` and
+received. These include rendering and key handling time. If an error ends
+the viewer after a frame has arrived, `since_last_frame` shows the elapsed
+time from that frame to error reporting. `dropped_bytes` and
 `bad_end_markers` count parser resynchronization, with `init` covering alignment
 through the first frame and `stream` covering the rest. Initial drops can occur
 when reading starts mid-frame. Zero parser drops do not rule out skipped frames
