@@ -14,6 +14,7 @@ import usb.util
 from .protocol import (
     CMD_EXPORT,
     CMD_EXPORT_STATE,
+    CMD_GUOGAI,
     CMD_NUC,
     CMD_RESET,
     CMD_SET_MEASURE_RANGE,
@@ -28,6 +29,7 @@ from .protocol import (
     RANGE_INDUSTRY_HIGH,
     RANGE_INDUSTRY_LOW,
     RAW_CMD_DEVICE_TYPE,
+    STX,
     USB_PID,
     USB_VID,
     Frame,
@@ -184,36 +186,87 @@ class MobIR3Device:
             raise ValueError("range_id must be RANGE_INDUSTRY_LOW (1) or RANGE_INDUSTRY_HIGH (2)")
         return self.write(build_int_command(CMD_SET_MEASURE_RANGE, range_id))
 
-    def export_calibration_package(self, range_id: int = RANGE_INDUSTRY_LOW) -> bytes:
-        """Export Low (1) or High (2) factory calibration package from camera flash."""
+    def export_calibration_package(
+        self, range_id: int = RANGE_INDUSTRY_LOW, *, restart_stream: bool = False
+    ) -> bytes:
+        """Export the Low (1) or High (2) factory calibration payload.
+
+        Close any active frame iterator before exporting. Streaming stays stopped
+        unless restart_stream is True and the export succeeds.
+        """
+        if range_id not in (RANGE_INDUSTRY_LOW, RANGE_INDUSTRY_HIGH):
+            raise ValueError("range_id must be RANGE_INDUSTRY_LOW (1) or RANGE_INDUSTRY_HIGH (2)")
         expected_size = (
             self.config.package_low_size
             if range_id == RANGE_INDUSTRY_LOW
             else self.config.package_high_size
         )
         expected_tag = 0x3C if range_id == RANGE_INDUSTRY_LOW else 0x3D
+        return self._export_package(
+            CMD_EXPORT, range_id, expected_size, expected_tag, restart_stream
+        )
+
+    def export_flat_field(self, *, restart_stream: bool = False) -> bytes:
+        """Export the guogai payload (one Y16 frame's worth of bytes on ZC23A).
+
+        Close any active frame iterator before exporting. Streaming stays stopped
+        unless restart_stream is True and the export succeeds. The expected
+        payload size on ZC23B and ZC23C has not been verified on hardware.
+        """
+        return self._export_package(CMD_GUOGAI, 0, self.config.y16_size, 0x5B, restart_stream)
+
+    def _drain_in(self) -> None:
+        """Read queued bytes until Bulk IN is quiet, with a bounded read count."""
+        for _ in range(64):
+            try:
+                if not self.read(16384, timeout_ms=50):
+                    return
+            except usb.core.USBTimeoutError:
+                return
+        raise RuntimeError("Bulk IN did not become quiet after stopping the stream")
+
+    def _export_package(
+        self,
+        cmd_id: bytes,
+        payload_value: int,
+        expected_size: int,
+        expected_tag: int,
+        restart_stream: bool,
+    ) -> bytes:
         total_len = expected_size + 13
 
         self.stop_stream()
         time.sleep(0.02)
+        self._drain_in()
         self.probe_device_type()
         time.sleep(0.02)
-        self.write(build_int_command(CMD_EXPORT, range_id))
+        self.write(build_int_command(cmd_id, payload_value))
 
         buf = bytearray()
         while len(buf) < total_len:
             timeout = 10000 if not buf else 1000
-            chunk = self.read(min(16384, total_len - len(buf)), timeout_ms=timeout)
+            try:
+                chunk = self.read(min(16384, total_len - len(buf)), timeout_ms=timeout)
+            except usb.core.USBTimeoutError:
+                break
             if not chunk:
                 break
             buf.extend(chunk)
 
-        if len(buf) != total_len or buf[1] != expected_tag or buf[-1] != ETX:
+        if (
+            len(buf) != total_len
+            or buf[:3] != bytes((STX, expected_tag, 0))
+            or int.from_bytes(buf[4:8], "little") != expected_size
+            or buf[-1] != ETX
+        ):
             raise RuntimeError(
-                f"Calibration export mismatch: got {len(buf)} B (expected {total_len}), "
-                f"tag=0x{buf[1]:02x} (expected 0x{expected_tag:02x})"
+                f"USB export {cmd_id.hex(' ')} mismatch: got {len(buf)} B (expected {total_len}), "
+                f"header={buf[:12].hex(' ') or 'missing'} (expected tag 0x{expected_tag:02x}), "
+                f"last byte={buf[-1:].hex() or 'missing'}"
             )
-        return bytes(buf[12 : 12 + expected_size])
+        if restart_stream:
+            self.start_stream()
+        return bytes(buf[12:-1])
 
     def iter_frames(self, discard_initial: bool = True, timeout_ms: int = 2000) -> Iterator[Frame]:
         """Yield decoded Frame objects from the live USB stream."""

@@ -49,6 +49,19 @@ Because both `init` and `xorout` are `0`, a 4-byte zero payload (`00 00 00 00`) 
 | Export calibration (`export`) | `3b 00` | `uint32 LE` (`EnumITARange`: `1`=Low, `2`=High) | Response wrapped in 13-byte envelope (`[1]=0x3c` Low / `0x3d` High) |
 | Export flat-field (`guogai`) | `5a 00` | `00 00 00 00` | Response wrapped in 13-byte envelope (`[1]=0x5b`) |
 
+### Export transactions
+
+Stop streaming and drain Bulk IN until it goes quiet before sending the device probe and
+the export command. On the tested Windows/WinUSB ZC23A, the probe produced no reply during
+a 50 ms read window. Low and High exports returned payloads of `748,558 B` and `885,758 B`,
+respectively, and `guogai` returned `98,304 B` (one Y16 frame's worth of bytes). Each response
+had a 13-byte envelope in addition to the payload, and its CRC field was zero.
+The role of `guogai` and its payload size on other models still need verification.
+
+Both Python export methods leave streaming stopped by default. Close any active frame
+iterator before exporting. Use `restart_stream=True` to restart after a successful export,
+and create a fresh iterator to resume reading frames.
+
 ## 3. Streaming & Frame Layout
 
 After sending `exportState` (`3e 00`), read Bulk IN `0x82` continuously in chunks (default read size `7,680` bytes for `ZC23A` and `4,608` bytes for `ZC23C`).
