@@ -1,146 +1,119 @@
 # mobir3-usb
 
-Cross-platform (Windows & Linux) Python driver, protocol specification, and live thermal viewer for **Guide Sensmart MobIR 3.0** USB-C thermal cameras (`VID:PID 0525:A4A0`, models `ZC23A` / ES2, `ZC23B` / ES2+, `ZC23C` / ES1).
+A Flutter desktop thermal viewer and Rust USB driver for Guide Sensmart MobIR
+3.0 USB-C cameras (`0525:A4A0`). The project also includes a headless Python
+library and a [USB protocol specification](docs/protocol.md).
 
-> **Status:** Live `256 × 192` signed `int16` `Y16` streaming is **verified working on Windows** (`ZC23A` / MobIR 3.0 ES2 via WinUSB on Interface 0). Radiometric `°C` temperature conversion is in progress; Linux and macOS are currently untested on hardware.
+The viewer displays signed `Y16` thermal counts. Temperature readings in °C
+await calibration against physical references.
 
-## Supported Models
+## Hardware verification
 
-| Model code | Product name | IR resolution | VIS resolution | Frame size |
-| --- | --- | --- | --- | ---: |
-| `ZC23A` | MobIR 3.0 ES2 | `256 × 192` | — | `99,840 B` |
-| `ZC23B` | MobIR 3.0 ES2+ | `256 × 192` | `800 × 600` (NV12/YUV420) | `819,712 B` |
-| `ZC23C` | MobIR 3.0 ES1 | `120 × 90` | — | `23,040 B` |
+All hardware results below are for the MobIR 3.0 ES2 (`ZC23A`, 256 × 192 IR).
 
-## Setup
+| Platform | Flutter viewer (Rust / nusb) | Rust probe (nusb) | Python (PyUSB / libusb) | USB setup |
+| --- | --- | --- | --- | --- |
+| Windows 11 | Verified: live preview, controls, resize, and reconnect | Verified: capture, controls, and unplug/replug | Verified: capture and OpenCV viewer | [WinUSB on Interface 0](#windows-winusb) |
+| macOS | Runner configured; hardware checks pending | Verified: capture, controls, and unplug/replug | Hardware checks pending | IOKit on Interface 0 for the [Rust probe](#rust-cli-probe) |
+| Linux | Runner configured; hardware checks pending | Hardware checks pending | Hardware checks pending | [udev permissions](#linux-udev-permissions) |
 
-### 1. Install with uv
+The Windows ES2 sustained 30.0 camera FPS in Rust probe and Flutter bridge
+tests. The macOS Rust probe passed a 30-second streaming check; its FPS was
+not reported. Flutter CI builds the Windows app. See the [roadmap](docs/roadmap.md)
+for the planned Android USB prototype and exploratory iOS work.
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run from the repository root:
+## Windows Quick Start
 
-```bash
-uv sync --locked
-```
+### Windows (WinUSB)
 
-To install OpenCV for the live viewer or `mobir3-probe --save`:
+1. Plug in the MobIR 3.0. Open [Zadig](https://zadig.akeo.ie/) and select
+   **Options → List All Devices**.
+2. Select **`iAP Interface (Interface 0)`** (`USB ID: 0525 A4A0`, `MI_00`).
+3. Choose **WinUSB** as the target driver and click **Install Driver**.
 
-```bash
-uv sync --locked --extra viewer
-```
+Leave Interface 1 (`com.guide.ZC23A` on the ES2) alone. The default transport
+uses Interface 0, with bulk endpoints `0x02` OUT and `0x82` IN.
 
-### 2. Driver / Permissions
+### Build and launch the viewer
 
-#### Windows (WinUSB)
-Windows does not bind a driver to the MobIR 3.0 by default. Use [Zadig](https://zadig.akeo.ie/):
-
-1. Plug in the MobIR 3.0.
-2. Open Zadig → **Options → List All Devices**.
-3. Select **`iAP Interface (Interface 0)`** (`USB ID: 0525 A4A0`, `MI_00`).
-4. Set the target driver to **WinUSB** and click **Install Driver**.
-
-*(Do **not** bind Interface 1 / `com.guide.ZC23A` unless you specifically test fallback endpoints — the default transport uses Interface 0, EP `0x02` OUT and EP `0x82` IN.)*
-
-#### Linux (`libusb` + `udev`)
-No kernel driver is required. Install the udev rule for non-root access:
-
-```bash
-sudo cp udev/99-mobir3.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules
-sudo udevadm trigger
-```
-
-#### macOS (`IOKit` + `libusb`)
-No driver installation is required. `libusb-package` bundles `libusb`, and `mobir3` also checks Homebrew’s `libusb` (`/opt/homebrew/lib/libusb-1.0.dylib` on Apple Silicon and `/usr/local/lib/libusb-1.0.dylib` on Intel) if you install it with `brew install libusb`.
-
-If macOS claims Interface 0 (`iAP Interface`) with a system driver, run with `sudo` or test Interface 1 (`--interface 1 --alt 1 --ep-out 0x01 --ep-in 0x81`).
-
-## Usage
-
-### Probe connection and grab one frame
+On Windows x64, install Flutter **3.50.3**, Rust via [rustup](https://rustup.rs/)
+(`cargo` and `rustup` on `PATH`), and Visual Studio's **Desktop development with
+C++** workload, including **C++ CMake tools for Windows**. From the repository root:
 
 ```powershell
+cd app
+flutter pub get --enforce-lockfile
+flutter build windows --no-pub
+.\build\windows\x64\runner\Release\mobir3_viewer.exe
+```
+
+Close other apps using the camera and click **Connect**. If the camera is
+unplugged during capture, plug it back in and click **Reconnect**.
+
+### Desktop viewer controls
+
+| Control | Shortcut | What it does |
+| --- | --- | --- |
+| Connect / Disconnect / Reconnect | — | Start or stop capture, or reconnect after an error |
+| Shutter | `S` | Trigger the mechanical shutter |
+| NUC | `N` | Trigger non-uniformity correction |
+| Low / High | `L` / `H` | Switch measurement range |
+| Palette | `C` | Cycle Inferno, Hot, Jet, Turbo, and Gray |
+| Minimum contrast span | `M` | Toggle the 64-count display contrast floor |
+
+Shortcuts apply while streaming with the viewer focused. Holding a shutter,
+NUC, or range key sends one command per press. After a range change, wait for
+the `[SHUTTER]` badge to clear and the reported range to update before switching
+again.
+
+The preview stretches the 1st–99th percentile of each image. The contrast floor
+limits noise amplification in near-uniform scenes and affects only the display.
+On the ES2, `[SHUTTER]` indicates a reported transition; the viewer holds the
+last normal frame if one is available. If the status persists for five seconds,
+the viewer shows incoming frames and marks the status `[STUCK]`. Diagnostics
+include the reported range, signed Y16 min/max, camera and preview FPS, longest
+frame gap, preview skips, and parser resynchronization counters.
+
+## Python Library and Research Toolkit
+
+The `mobir3` library supports headless capture and scripting. The Python tools
+also cover protocol experiments, [fixture capture](scripts/capture_fixture.py),
+and [radiometry experiments](scripts/spike_radiometry.py).
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run
+from the repository root. The headless probe captures one frame:
+
+```powershell
+uv sync --locked
 uv run --locked mobir3-probe
 ```
 
-### Live thermal viewer
-
-```powershell
-uv run --locked --extra viewer mobir3-view
-```
-
-Viewer keyboard shortcuts:
-- `c` — cycle colormap (Inferno, Ironbow/Hot, Jet, Turbo, Grayscale)
-- `s` — trigger mechanical shutter
-- `n` — trigger NUC
-- `l` / `h` — switch to Low / High temperature range
-- `m` — toggle the minimum display contrast span (raw counts)
-- `w` — save current raw `Y16` frame (`.npy`) and colorized `.png`
-- `q` / `Esc` — quit cleanly (sends stop-stream command)
-
-The viewer stretches the 1st–99th percentile of each image, using a minimum
-span of 64 raw counts by default to limit noise amplification in near-uniform
-scenes. Set `--min-span` to adjust the floor, or `--min-span 0` to start with
-the floor off (`m` then enables the default). This only affects the preview.
-
-On the ES2 (`ZC23A`), the viewer holds the last frame with normal shutter
-status and shows `[SHUTTER]` while the camera reports a transition. If no such
-frame has arrived yet, it shows the incoming image with the same badge. After
-five seconds of stuck status the viewer shows incoming frames and marks the
-status `[STUCK]`. `w` saves the displayed frame's raw counts and its preview.
-
-On exit, the viewer reports average FPS and the longest gap between frames it
-received. These include rendering and key handling time. If an error ends
-the viewer after a frame has arrived, `since_last_frame` shows the elapsed
-time from that frame to error reporting. `dropped_bytes` and
-`bad_end_markers` count parser resynchronization, with `init` covering alignment
-through the first frame and `stream` covering the rest. Initial drops can occur
-when reading starts mid-frame. Zero parser drops do not rule out skipped frames
-or stalls; compare the frame rate and longest gap with the expected cadence.
-
-## Development & Tests
+Install the viewer extra for the OpenCV live viewer or to save a probe image:
 
 ```powershell
 uv sync --locked --extra viewer
-uv run --no-sync ruff check .
-uv run --no-sync pytest -q
+uv run --locked --extra viewer mobir3-view
+uv run --locked --extra viewer mobir3-probe --save preview.png
 ```
 
-The tests include a real ZC23A shutter/range capture and run without a camera. To record
-another fixture with a connected ZC23A, choose a new output file:
+The OpenCV viewer uses the same letter keys for shutter, NUC, range, palette,
+and contrast floor. Press `w` to save the displayed frame's signed Y16 counts
+(`.npy`) and preview (`.png`), or `q` / `Esc` to quit. Use `--min-span` to set
+the contrast floor in raw counts (`64` by default, `0` to start with it off).
+The viewer prints frame timing and parser stats on exit.
 
-```powershell
-uv run --locked python scripts/capture_fixture.py tests/fixtures/zc23a_new.npz
-```
+Python uses `libusb-package` and also checks Homebrew's `libusb` on macOS.
+Python USB capture on macOS is unverified; use the [Rust probe](#rust-cli-probe)
+for the hardware-tested path.
 
-The checked-in capture contains 50 frames. `timestamps` and `phase_starts` are host
-monotonic seconds relative to capture start. `events` identifies the baseline or the
-command sent at the start of a phase; it does not mark when the camera applied it.
-The 15 ASCII serial bytes at offset 382 in each captured `ParamLine` were zeroed;
-the other frame bytes were preserved in the saved header, Y16, and ParamLine arrays.
+## Rust CLI Probe
 
-### Rust protocol core
+`mobir3-usb` uses `nusb` for USB bulk transfers and `mobir3-core` for command
+framing, frame parsing, and ZC23A telemetry. `mobir3-core` has no USB or UI
+dependencies. `mobir3-ffi` connects the driver to the Flutter viewer.
 
-`rust/crates/mobir3-core` ports command framing, frame parsing, and ZC23A
-telemetry without USB, UI, or runtime crate dependencies. Its tests use the same
-scrubbed ZC23A capture as Python and run without a camera. With `rustup` installed,
-run the following from the repository root to use the toolchain pinned in
-`rust/rust-toolchain.toml`:
-
-```powershell
-cd rust
-cargo fmt --all -- --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
-```
-
-### Rust USB capture prototype
-
-`rust/crates/mobir3-usb` uses `nusb` for bulk transfers and `mobir3-core` for
-command framing and frame parsing. Live capture and controls were verified on
-Windows 11 with the MobIR 3.0 ES2 (`ZC23A`) and the [WinUSB setup above](#windows-winusb).
-Linux and macOS hardware verification is pending.
-
-From `rust/`, capture one frame, measure sustained capture, or exercise the controls:
+With `rustup` installed, run from `rust/` to capture one frame, measure sustained
+capture, or exercise the controls:
 
 ```powershell
 cargo run --release --locked -p mobir3-usb --bin mobir3-probe
@@ -148,18 +121,116 @@ cargo run --release --locked -p mobir3-usb --bin mobir3-probe -- --duration 30 -
 cargo run --release --locked -p mobir3-usb --bin mobir3-probe -- --frames 300 --discard-initial --low-at 15 --shutter-at 45 --nuc-at 90 --high-at 135 --low-at 220
 ```
 
-Close other camera apps before running the probe. It reports signed Y16 counts,
-changes in reported range and shutter status, FPS, longest frame gap, and parser
-resync counters. `--duration` starts at the first valid frame, and scripted controls
-are sent after receiving the specified one-based frame number. Use `--help` for
-connection and timeout options.
+Close other apps using the camera before running the probe. `--duration` starts
+at the first valid frame; scripted commands are sent after receiving the specified
+one-based frame number. Pass `--help` after `--` for connection and timeout options.
 
-## Documentation
+On macOS, the ES2 worked through IOKit on the default interface without a
+separate driver install. Unplugging during capture can report
+`Bulk IN: unknown (error 0xe00002ed)` (IOKit's `kIOReturnNotResponding`). Plug
+the camera back in and rerun the probe to resume capture.
 
-- [`docs/camera-specs.md`](docs/camera-specs.md) — manufacturer specifications for the ES2 and ES2+, plus feature follow-ups.
-- [`docs/protocol.md`](docs/protocol.md) — USB protocol specification (endpoints, framing, CRC-32, commands, frame layout).
-- [`docs/roadmap.md`](docs/roadmap.md) — Python milestones and the planned cross-platform Rust + Flutter app.
+## Other Platforms and Camera Models
 
-## License
+The macOS Flutter runner includes the sandbox USB entitlement. The macOS and
+Linux Flutter runners have not been verified with a live camera.
 
-Copyright © 2026. Licensed under the Apache License, Version 2.0 — see [`LICENSE`](LICENSE).
+### Linux (udev permissions)
+
+To grant non-root access to the camera, install the repository's
+[udev rule](udev/99-mobir3.rules) from the repository root:
+
+```bash
+sudo cp udev/99-mobir3.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
+
+### Camera model configurations
+
+| Model code | Product | IR resolution | VIS resolution | Frame size | Hardware status |
+| --- | --- | --- | --- | ---: | --- |
+| `ZC23A` | MobIR 3.0 ES2 | 256 × 192 | — | 99,840 B | See [hardware verification](#hardware-verification) |
+| `ZC23B` | MobIR 3.0 ES2+ | 256 × 192 | 800 × 600 (NV12/YUV420) | 819,712 B | Parser configuration; hardware checks pending |
+| `ZC23C` | MobIR 3.0 ES1 | 120 × 90 | — | 23,040 B | Parser configuration; hardware checks pending |
+
+## Development and Tests
+
+The test suites run without a camera. On a fresh checkout, dependency
+installation may require network access.
+
+**Python** (from the repository root):
+
+```powershell
+uv sync --locked --extra viewer
+uv run --no-sync ruff check .
+uv run --no-sync pytest -q
+```
+
+For headless dependency changes, also verify `uv sync --locked` without the viewer extra.
+
+**Rust** (from `rust/`):
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+```
+
+**Flutter** (from `app/`, Windows):
+
+```powershell
+flutter pub get --enforce-lockfile
+flutter analyze --no-pub
+flutter test --no-pub
+flutter build windows --no-pub
+```
+
+### Native build and generated files
+
+The Flutter Native Assets hook builds and bundles `mobir3-ffi`. Keep the Rust
+`1.92.0` toolchain pins aligned in [`rust/rust-toolchain.toml`](rust/rust-toolchain.toml)
+and [`rust/crates/mobir3-ffi/rust-toolchain.toml`](rust/crates/mobir3-ffi/rust-toolchain.toml).
+After changing the bridge API, use `flutter_rust_bridge_codegen` **2.13.0** and
+a Rust 1.92-compatible `cargo-expand` (for example **1.0.127**). From `app/`:
+
+```powershell
+flutter_rust_bridge_codegen generate --config-file flutter_rust_bridge.yaml
+cargo fmt --manifest-path ../rust/Cargo.toml --all
+```
+
+The preview palette tables come from OpenCV; see the
+[third-party notice](app/THIRD_PARTY_NOTICES.md). From the repository root,
+regenerate them with `uv run --locked --extra viewer python scripts/generate_preview_palettes.py`.
+
+### Capture fixtures
+
+Python and Rust tests share the [scrubbed ZC23A capture](tests/fixtures/zc23a_shutter_range.npz)
+of 50 frames. `timestamps` and `phase_starts` are relative host monotonic seconds;
+`events` identifies the baseline or the command sent at phase start rather than
+when the camera applied it. The 15 serial bytes at ParamLine offset 382 were
+zeroed; the other frame bytes were preserved.
+
+To record a local capture with a connected ZC23A, choose a new output file
+outside the repo, for example on PowerShell from the repository root:
+
+```powershell
+uv run --locked python scripts/capture_fixture.py "$env:TEMP/zc23a_new.npz"
+```
+
+### Stream diagnostics
+
+Parser counters distinguish initial alignment (`init`) through the first frame
+from steady streaming (`stream`). `dropped_bytes` and `bad_end_markers` measure
+parser resynchronization; initial drops can occur when a read starts mid-frame.
+Compare FPS and the longest gap with the expected cadence, since zero parser
+drops can still accompany skips or stalls. On an error exit after at least one
+frame, `since_last_frame` reports the elapsed time since the last frame.
+
+## Documentation and License
+
+- [Camera specifications](docs/camera-specs.md) — manufacturer specifications for ES2 and ES2+.
+- [USB protocol](docs/protocol.md) — endpoints, framing, CRC-32, commands, and frame layouts.
+- [Roadmap](docs/roadmap.md) — cross-platform app and radiometry work.
+
+Copyright © 2026. Licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE).
