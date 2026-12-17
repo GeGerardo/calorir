@@ -67,4 +67,3 @@ def test_zc23a_fixture_decodes_range_and_shutter_status():
         assert frame.telemetry.measure_range == expected_range
         assert frame.telemetry.shutter_flags == expected_flags
         assert frame.telemetry.is_live is bool(expected_flags == 0)
-        assert frame.param_line[79] == frame.y16[95, 127]

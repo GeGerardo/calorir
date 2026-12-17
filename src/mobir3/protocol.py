@@ -171,7 +171,7 @@ class Telemetry:
 
     @property
     def is_live(self) -> bool:
-        """Whether the camera reports normal streaming, outside a shutter transition."""
+        """Whether the status word is zero; does not guarantee fresh Y16 or a settled range."""
         return self.shutter_flags == 0
 
 

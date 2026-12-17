@@ -88,6 +88,7 @@ def test_telemetry_handles_short_lines_and_unknown_fields():
     params = np.zeros(172, dtype="<i2")
     params.view("<u2")[[0, 171]] = [0xAA55, 0x8000]
     assert decode_telemetry(params[:-1], "ZC23A") is None
+    assert decode_telemetry(params.reshape(1, -1), "ZC23A") is None
 
     telemetry = decode_telemetry(params, "ZC23A")
     assert telemetry is not None
