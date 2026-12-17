@@ -94,6 +94,7 @@ the other frame bytes were preserved in the saved header, Y16, and ParamLine arr
 
 - [`docs/camera-specs.md`](docs/camera-specs.md) — manufacturer specifications for the ES2 and ES2+, plus feature follow-ups.
 - [`docs/protocol.md`](docs/protocol.md) — USB protocol specification (endpoints, framing, CRC-32, commands, frame layout).
+- [`docs/roadmap.md`](docs/roadmap.md) — Python milestones and the planned cross-platform Rust + Flutter app.
 
 ## License
 
