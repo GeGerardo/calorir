@@ -14,7 +14,9 @@ from mobir3.protocol import (
     CMD_STOP_USB,
     FRAME_END_MAGIC,
     FRAME_START_MAGIC,
+    MODELS,
     RAW_CMD_DEVICE_TYPE,
+    FrameStreamParser,
     build_int_command,
 )
 
@@ -143,5 +145,26 @@ def test_stream_propagates_disconnect_even_without_timeout_limit(cam):
 def test_stream_rejects_invalid_limits_before_starting_usb(cam, options):
     with pytest.raises(ValueError, match="must be positive"):
         next(cam.iter_frames(**options))
+    cam.write.assert_not_called()
+    cam.read.assert_not_called()
+
+
+def test_stream_updates_caller_parser(cam):
+    parser = FrameStreamParser(cam.config)
+    body = FRAME_START_MAGIC + bytes(cam.config.frame_size - 6)
+    data = body + b"\x00\x00" + body + FRAME_END_MAGIC
+    size = cam.config.read_chunk_size
+    cam.read.side_effect = [data[i : i + size] for i in range(0, len(data), size)]
+
+    assert next(cam.iter_frames(discard_initial=False, parser=parser)).header.startswith(
+        FRAME_START_MAGIC
+    )
+    assert parser.dropped_bytes == cam.config.frame_size
+    assert parser.bad_end_markers == 1
+
+
+def test_stream_rejects_mismatched_parser(cam):
+    with pytest.raises(ValueError, match="parser configuration"):
+        next(cam.iter_frames(parser=FrameStreamParser(MODELS["ZC23B"])))
     cam.write.assert_not_called()
     cam.read.assert_not_called()

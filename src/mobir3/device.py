@@ -274,12 +274,17 @@ class MobIR3Device:
         timeout_ms: int = 2000,
         *,
         max_consecutive_timeouts: int | None = 5,
+        parser: FrameStreamParser | None = None,
     ) -> Iterator[Frame]:
         """Yield frames, raising TimeoutError after consecutive timeouts or empty reads.
 
         A non-empty read resets the count. Pass None for no limit. With a limit
         enabled, timeout_ms must be positive so each USB read can return in time.
         Non-timeout USB errors (such as a reported disconnect) propagate directly.
+
+        Supply a parser for this camera's configuration to inspect its counters.
+        Use a fresh parser for a new stream; a reused parser retains buffered
+        bytes and counters.
         """
         if max_consecutive_timeouts is not None:
             if max_consecutive_timeouts < 1:
@@ -287,7 +292,10 @@ class MobIR3Device:
             if timeout_ms < 1:
                 raise ValueError("timeout_ms must be positive when the timeout limit is enabled")
 
-        parser = FrameStreamParser(self.config)
+        if parser is None:
+            parser = FrameStreamParser(self.config)
+        elif parser.config != self.config:
+            raise ValueError("parser configuration must match the camera configuration")
         if not self._streaming:
             self.start_stream()
 
