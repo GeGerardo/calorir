@@ -83,3 +83,64 @@ Each frame is delimited by little-endian `uint16` markers:
 ```text
 [ Header (64 B) | Y16 (W*H*2 B, int16 LE) | VIS (vis_size B) | ParamLine (param_size B, int16 LE) | 0x77 0xCC ]
 ```
+
+### ZC23A frame telemetry
+
+The 64-byte header in the checked-in capture and live checks was `66 BB` followed
+by 62 bytes of `FF`. The fields below are relative to the start of `ParamLine`.
+Read each word in little-endian order; the parser preserves the original words
+in `Frame.param_line` as signed `int16`.
+
+| Word index | Byte offset | Interpretation on tested ZC23A |
+| ---: | ---: | --- |
+| 0 | 0 | Marker `0xAA55` (signed representation `−21931`) |
+| 76 | 152 | Reported Y16 range: `1` Low, `2` High |
+| 78 | 156 | Reference word that changes around shutter and range events; units and role unverified |
+| 79 | 158 | Matched `y16[95, 127]` in the checked-in fixture, but disagreed in live checks |
+| 86–88 | 172–176 | Temperature-like words; sensor identities and units unverified |
+| 99 | 198 | Matched word 79 minus word 78 in the checked-in fixture |
+| 171 | 342 | Shutter status word: `0` normal status; `1` and `5` seen during transitions |
+
+During both range changes in the fixture, word 76 kept the old range while Y16
+held the old image, even after word 78 and other parameters began changing.
+The first sampled frame with new Y16 data reported the new range. A contiguous
+live Low-to-High check caught one repeated Low image already labeled High with
+status `0`; the next image was fresh. A consumer tracking a commanded range
+change should allow for settling before trusting the range for radiometry.
+
+`Frame.telemetry` decodes the range and raw status for ZC23A frames with the
+expected ParamLine marker. `measure_range` is `None` for an unrecognized range;
+`Frame.telemetry` itself is `None` for unsupported models or an invalid marker
+or short ParamLine. `Telemetry.is_live` means the status word is zero. It does
+not promise a fresh image: live shutter and NUC checks both recorded fresh
+images at the start of status `1` and a repeated image after the return to `0`.
+Both commands produced a `1 → 5 → 1 → 0` sequence. The individual bit meanings
+are unverified; no automatic shutter occurred during a 65-second idle sample.
+
+### Calibration investigation (ZC23A)
+
+The Low and High payloads shared a calibration-method marker and contained
+image-like data. Their sizes admit a candidate layout of seven 16-bit planes
+(`98,304 B` each) plus `60,430 B` (Low) or `197,630 B` (High). Reading planes
+at those candidate starting offsets produced correlated spatial data, but the
+exact boundaries, calibration tables and native conversion formula are unverified.
+
+`guogai` interprets plausibly as a `192 × 256` plane of signed little-endian
+words: the tested payload had small signed values and smooth spatial variation.
+Six exports across shutter, NUC, range change, and a short warm-up were identical
+on this unit. The payload's column-to-column differences showed little correlation
+with the low-contrast fixture's column-to-column differences in either range.
+Its role, scaling, and any benefit for correcting vertical striping are unverified.
+
+`scripts/spike_radiometry.py` runs a separate two-point linear fit for one range
+and checks it against two independent targets inside the calibration interval.
+Use a warmed-up camera and a center-filling, matte high-emissivity target at
+each measured temperature. The script compares the held-out error against
+`max(2 °C, 2% × |reference in °C|)` and logs raw word 88 to track drift between
+samples. This is a local empirical check; it does not compensate drift, extrapolate,
+or establish accuracy beyond the measured temperatures. Testing High with targets
+in the Low/High overlap does not validate High above 150 °C.
+
+```powershell
+uv run --locked python scripts/spike_radiometry.py --range low
+```
