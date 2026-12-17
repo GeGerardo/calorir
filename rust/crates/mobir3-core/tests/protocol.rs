@@ -163,6 +163,7 @@ fn parses_model_geometries_across_chunks() {
         let stream = [noise.as_slice(), &raw, &raw].concat();
         for chunk_size in [1, 7, 512, 7_680] {
             let mut parser = FrameStreamParser::new(model);
+            assert_eq!(parser.model(), model);
             let mut count = 0;
             for chunk in stream.chunks(chunk_size) {
                 for frame in parser.feed(chunk) {

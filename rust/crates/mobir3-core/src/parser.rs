@@ -39,6 +39,10 @@ impl FrameStreamParser {
         self.dropped_bytes
     }
 
+    pub fn model(&self) -> Model {
+        self.model
+    }
+
     pub fn bad_end_markers(&self) -> u64 {
         self.bad_end_markers
     }
