@@ -82,6 +82,12 @@ span of 64 raw counts by default to limit noise amplification in near-uniform
 scenes. Set `--min-span` to adjust the floor, or `--min-span 0` to start with
 the floor off (`m` then enables the default). This only affects the preview.
 
+On the ES2 (`ZC23A`), the viewer holds the last frame with normal shutter
+status and shows `[SHUTTER]` while the camera reports a transition. If no such
+frame has arrived yet, it shows the incoming image with the same badge. After
+five seconds of stuck status the viewer shows incoming frames and marks the
+status `[STUCK]`. `w` saves the displayed frame's raw counts and its preview.
+
 On exit, the viewer reports average FPS and the longest gap between frames it
 received. These include rendering and key handling time. `dropped_bytes` and
 `bad_end_markers` count parser resynchronization, with `init` covering alignment

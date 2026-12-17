@@ -7,6 +7,7 @@ import math
 import sys
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
@@ -42,7 +43,8 @@ def _normalize_y16(y16: np.ndarray, *, min_span: float = 0) -> np.ndarray:
     lo, hi = np.percentile(y16, (1, 99))
     if hi - lo < min_span:
         midpoint = (lo + hi) / 2
-        lo, hi = midpoint - min_span / 2, midpoint + min_span / 2
+        centered = np.clip(y16 - midpoint, -min_span / 2, min_span / 2)
+        return ((centered / min_span + 0.5) * 255).astype(np.uint8)
     if hi <= lo:
         hi = lo + 1
     return np.clip((y16.astype(np.float32) - lo) * (255.0 / (hi - lo)), 0, 255).astype(np.uint8)
@@ -138,12 +140,52 @@ def _format_stream_stats(
     )
 
 
+@dataclass(frozen=True)
+class _DisplayFrame:
+    frame: Frame
+    shutter_flags: int = 0
+    stuck: bool = False
+
+
+class _FreezeMask:
+    def __init__(self, timeout_s: float = 5.0) -> None:
+        self._timeout_s = timeout_s
+        self._last_live: Frame | None = None
+        self._started_at: float | None = None
+
+    def select(self, frame: Frame, now: float) -> _DisplayFrame:
+        telemetry = frame.telemetry
+        if telemetry is None:
+            return _DisplayFrame(frame)
+        if telemetry.is_live:
+            self._last_live = frame
+            self._started_at = None
+            return _DisplayFrame(frame)
+
+        if self._started_at is None:
+            self._started_at = now
+        if now - self._started_at >= self._timeout_s:
+            return _DisplayFrame(frame, telemetry.shutter_flags, stuck=True)
+        return _DisplayFrame(self._last_live or frame, telemetry.shutter_flags)
+
+
+def _draw_viewer_hud(cv2: ModuleType, img: np.ndarray, lines: tuple[str, str]) -> None:
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    for y, line in zip((22, 43), lines, strict=True):
+        (width, _), _ = cv2.getTextSize(line, font, 0.6, 1)
+        scale = 0.6 * min(1.0, max(1, img.shape[1] - 16) / width)
+        cv2.putText(img, line, (8, y), font, scale, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(img, line, (8, y), font, scale, (255, 255, 255), 1, cv2.LINE_AA)
+
+
 def view_main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Live OpenCV viewer for Guide MobIR 3.0.")
     parser.add_argument("--model", choices=sorted(MODELS.keys()), help="Override detected model")
     parser.add_argument("--scale", type=int, default=3, help="Display scale factor (default: 3)")
     parser.add_argument(
-        "--min-span", type=float, default=DEFAULT_MIN_SPAN,
+        "--min-span",
+        type=float,
+        default=DEFAULT_MIN_SPAN,
         help=f"Minimum contrast span in raw counts (default: {DEFAULT_MIN_SPAN}; 0 disables)",
     )
     parser.add_argument("--interface", type=int, default=0, help="USB interface (default: 0)")
@@ -191,6 +233,8 @@ def view_main(argv: Sequence[str] | None = None) -> None:
             frame_count = 0
             t_fps = time.monotonic()
             fps = 0.0
+            freeze_mask = _FreezeMask()
+            warned_stuck = False
 
             for frame in cam.iter_frames(discard_initial=True, parser=stream_parser):
                 frame_count += 1
@@ -207,18 +251,39 @@ def view_main(argv: Sequence[str] | None = None) -> None:
                     frame_count = 0
                     t_fps = now
 
+                display = freeze_mask.select(frame, now)
+                if display.stuck and not warned_stuck:
+                    print(
+                        f"WARNING: shutter status stuck at 0x{display.shutter_flags:04x}; "
+                        "showing incoming frames",
+                        file=sys.stderr,
+                    )
+                    warned_stuck = True
+                elif frame.telemetry is not None and frame.telemetry.is_live:
+                    warned_stuck = False
+
+                y16 = display.frame.y16
+                telemetry = display.frame.telemetry
+                range_name = {RANGE_INDUSTRY_LOW: "Low", RANGE_INDUSTRY_HIGH: "High"}.get(
+                    telemetry.measure_range if telemetry else None
+                )
+                range_label = f" | {range_name}" if range_name else ""
+                status = ""
+                if display.stuck:
+                    status = f" | [STUCK 0x{display.shutter_flags:04x}]"
+                elif display.shutter_flags:
+                    status = " | [SHUTTER]"
+                span_label = f"Span>={min_span:g}" if min_span else "Span=auto"
+
                 cmap_name, cmap_val = colormaps[cmap_idx]
-                img = _render_y16(cv2, frame.y16, cmap_val, scale=args.scale, min_span=min_span)
-                cv2.putText(
+                img = _render_y16(cv2, y16, cmap_val, scale=args.scale, min_span=min_span)
+                _draw_viewer_hud(
+                    cv2,
                     img,
-                    f"{cam.config.code} | {fps:.1f} FPS | {cmap_name} | "
-                    f"Y16 [{int(frame.y16.min())}..{int(frame.y16.max())}]",
-                    (10, 24),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.6,
-                    (255, 255, 255),
-                    2,
-                    cv2.LINE_AA,
+                    (
+                        f"{cam.config.code}{range_label} | {fps:.1f} FPS | {cmap_name}{status}",
+                        f"Y16 [{int(y16.min())}..{int(y16.max())}] | {span_label}",
+                    ),
                 )
                 cv2.imshow(win_name, img)
 
@@ -245,7 +310,7 @@ def view_main(argv: Sequence[str] | None = None) -> None:
                     print("Switched to High range")
                 elif key == ord("w"):
                     ts = time.strftime("%Y%m%d_%H%M%S")
-                    np.save(f"mobir3_{ts}.npy", frame.y16)
+                    np.save(f"mobir3_{ts}.npy", y16)
                     _write_png(cv2, Path(f"mobir3_{ts}.png"), img)
                     print(f"Saved mobir3_{ts}.npy and mobir3_{ts}.png")
     except KeyboardInterrupt:
@@ -257,7 +322,10 @@ def view_main(argv: Sequence[str] | None = None) -> None:
         if stream_parser is not None:
             print(
                 _format_stream_stats(
-                    stream_parser, initial_sync, total_frames, last_frame_at - first_frame_at,
+                    stream_parser,
+                    initial_sync,
+                    total_frames,
+                    last_frame_at - first_frame_at,
                     max_gap,
                 )
             )

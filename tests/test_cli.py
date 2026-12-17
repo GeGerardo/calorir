@@ -1,13 +1,14 @@
 import subprocess
 import sys
 from contextlib import nullcontext
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
 
-from mobir3 import Frame, cli
+from mobir3 import Frame, Telemetry, cli, decode_telemetry
 
 
 @pytest.fixture
@@ -69,6 +70,7 @@ def test_probe_saves_png(mock_camera, tmp_path):
 @pytest.fixture
 def viewer(monkeypatch, mock_camera):
     cv2 = Mock()
+    cv2.getTextSize.return_value = ((200, 15), 0)
     cv2.waitKey.return_value = ord("q")
     monkeypatch.setattr(cli, "_require_cv2", lambda: cv2)
     monkeypatch.setattr(cli, "_render_y16", Mock(return_value=np.zeros((1, 2, 3), dtype=np.uint8)))
@@ -169,3 +171,76 @@ def test_viewer_rejects_invalid_min_span_before_opencv(monkeypatch, span):
         cli.view_main(["--min-span", span])
     assert exc.value.code == 2
     require_cv2.assert_not_called()
+
+
+def test_freeze_mask_replays_zc23a_fixture():
+    path = Path(__file__).with_name("fixtures") / "zc23a_shutter_range.npz"
+    mask = cli._FreezeMask()
+    with np.load(path, allow_pickle=False) as fixture:
+        frames = [
+            _frame(y16, decode_telemetry(params, "ZC23A"))
+            for y16, params in zip(fixture["y16"], fixture["param_lines"], strict=True)
+        ]
+        displays = [
+            mask.select(frame, now)
+            for frame, now in zip(frames, fixture["timestamps"], strict=True)
+        ]
+
+    for start, resume in [(10, 18), (24, 33), (38, 47)]:
+        assert not np.array_equal(frames[start].y16, frames[start - 1].y16)
+        for display in displays[start:resume]:
+            assert display.frame is frames[start - 1]
+            assert display.shutter_flags and not display.stuck
+        assert displays[resume].frame is frames[resume]
+        assert displays[resume].shutter_flags == 0
+
+
+def test_freeze_mask_startup_timeout_and_recovery():
+    mask = cli._FreezeMask()
+    transition = _frame(telemetry=Telemetry(1, 5))
+    startup = mask.select(transition, 0.0)
+    assert startup.frame is transition and startup.shutter_flags == 5 and not startup.stuck
+
+    missing = _frame()
+    no_status = mask.select(missing, 4.5)
+    assert no_status.frame is missing and no_status.shutter_flags == 0
+    expired = mask.select(transition, 5.0)
+    assert expired.frame is transition and expired.stuck
+
+    live = _frame(telemetry=Telemetry(2, 0))
+    assert not mask.select(live, 6.0).stuck
+    held = mask.select(transition, 7.0)
+    assert held.frame is live and not held.stuck
+
+
+def test_viewer_saves_held_frame_and_labels_its_range(viewer, monkeypatch):
+    camera, cv2 = viewer
+    live = _frame(telemetry=Telemetry(1, 0))
+    transition = _frame(np.array([[50, 60]], dtype=np.int16), Telemetry(2, 1))
+    camera.iter_frames.return_value = iter([live, transition, live])
+    cv2.waitKey.side_effect = [-1, ord("w"), ord("q")]
+    save = Mock()
+    monkeypatch.setattr(cli.np, "save", save)
+
+    cli.view_main([])
+
+    assert save.call_args.args[1] is live.y16
+    cv2.imwrite.assert_called_once()
+    labels = [call.args[1] for call in cv2.putText.call_args_list if "[SHUTTER]" in call.args[1]]
+    assert labels and all("| Low |" in label for label in labels)
+
+
+def test_viewer_warns_once_per_stuck_transition(viewer, monkeypatch, capsys):
+    camera, cv2 = viewer
+    live = _frame(telemetry=Telemetry(1, 0))
+    transition = _frame(telemetry=Telemetry(1, 5))
+    camera.iter_frames.return_value = iter(
+        [transition, transition, transition, live, transition, transition]
+    )
+    clock = iter([0.0, 0.0, 5.0, 6.0, 7.0, 8.0, 13.0])
+    monkeypatch.setattr(cli.time, "monotonic", lambda: next(clock))
+    cv2.waitKey.side_effect = [-1] * 5 + [ord("q")]
+
+    cli.view_main([])
+
+    assert capsys.readouterr().err.count("WARNING: shutter status stuck") == 2
