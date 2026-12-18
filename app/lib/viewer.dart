@@ -12,6 +12,7 @@ import 'src/rust/api/camera.dart';
 import 'thermal_canvas.dart';
 import 'thermal_capture.dart';
 import 'thermal_markers.dart';
+import 'video_recorder.dart';
 import 'viewer_geometry.dart';
 import 'viewfinder_controls.dart';
 
@@ -22,13 +23,29 @@ String _errorMessage(Object error) => switch (error) {
 };
 
 class ThermalViewer extends StatefulWidget {
-  const ThermalViewer({super.key, required this.backend, this.captureStore});
+  const ThermalViewer({
+    super.key,
+    required this.backend,
+    this.captureStore,
+    this.videoRecorder,
+  });
 
   final CameraBackend backend;
   final CaptureStore? captureStore;
+  final VideoRecorder? videoRecorder;
 
   @override
   State<ThermalViewer> createState() => _ThermalViewerState();
+}
+
+class _VideoRun {
+  _VideoRun(this.id);
+
+  final String id;
+  final clock = Stopwatch();
+  bool stopping = false;
+  bool submitting = false;
+  int dropped = 0;
 }
 
 class _ThermalViewerState extends State<ThermalViewer> {
@@ -47,6 +64,8 @@ class _ThermalViewerState extends State<ThermalViewer> {
   Timer? _captureNoticeTimer;
   bool _showLiveCaptureNotice = false;
   bool _savingPhoto = false;
+  _VideoRun? _video;
+  StreamSubscription<VideoOutcome>? _videoOutcomes;
   Palette _palette = Palette.inferno;
   final _luts = <Palette, List<Color>>{};
   bool _minSpan = true;
@@ -74,6 +93,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
   @override
   void initState() {
     super.initState();
+    _videoOutcomes = widget.videoRecorder?.outcomes.listen(_recordingEnded);
     _mountTurns = _android ? 3 : 0;
     _lifecycle = AppLifecycleListener(
       onStateChange: (_) {
@@ -118,6 +138,15 @@ class _ThermalViewerState extends State<ThermalViewer> {
     _captureNoticeTimer?.cancel();
     _cancelCropUpdate();
     unawaited(_displaySubscription?.cancel());
+    unawaited(_videoOutcomes?.cancel());
+    final video = _video;
+    if (video != null && !video.stopping) {
+      unawaited(
+        widget.videoRecorder!
+            .stop(video.id)
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
+    }
     _updateBars(forceVisible: true);
     _preview.value?.image.dispose();
     _preview.dispose();
@@ -185,19 +214,26 @@ class _ThermalViewerState extends State<ThermalViewer> {
         'Saved ${saved.name} to ${saved.location}. PNG uses the displayed palette and contrast.',
       );
     } catch (error) {
-      _showCaptureNotice('Photo save failed: ${_errorMessage(error)}');
+      _showCaptureNotice(
+        'Photo save failed: ${_errorMessage(error)}',
+        failed: true,
+      );
     } finally {
       image.dispose();
       if (mounted) setState(() => _savingPhoto = false);
     }
   }
 
-  void _showCaptureNotice(String message) {
+  void _showCaptureNotice(String message, {bool failed = false}) {
     if (!mounted) return;
     _captureNoticeTimer?.cancel();
     setState(() {
       _captureNotice = message;
       _showLiveCaptureNotice = true;
+      if (failed) {
+        _clean = false;
+        _tray = null;
+      }
     });
     _captureNoticeTimer = Timer(const Duration(seconds: 6), () {
       setState(() => _showLiveCaptureNotice = false);
@@ -208,6 +244,89 @@ class _ThermalViewerState extends State<ThermalViewer> {
     liveRegion: true,
     child: Text(message, textAlign: TextAlign.center),
   );
+
+  Future<void> _startRecording() async {
+    final frame = _frame;
+    final recorder = widget.videoRecorder;
+    if (recorder == null ||
+        !_streaming ||
+        frame == null ||
+        _video != null ||
+        _androidInBackground) {
+      return;
+    }
+    final run = _VideoRun(captureStem());
+    setState(() => _video = run);
+    try {
+      await recorder.start(run.id, frame.width, frame.height, _turns);
+      if (!mounted || _video != run || run.stopping) return;
+      setState(run.clock.start);
+      if (_frame case final current?) _submitVideoFrame(current);
+    } catch (error) {
+      _recordingEnded((
+        id: run.id,
+        location: null,
+        error: _errorMessage(error),
+      ));
+    }
+  }
+
+  void _submitVideoFrame(PreviewFrame frame) {
+    final run = _video;
+    if (run == null || !run.clock.isRunning || run.stopping) return;
+    if (run.submitting) {
+      run.dropped++;
+      return;
+    }
+    run.submitting = true;
+    unawaited(_submitVideo(run, frame));
+  }
+
+  Future<void> _submitVideo(_VideoRun run, PreviewFrame frame) async {
+    try {
+      if (!await widget.videoRecorder!.submit(run.id, frame.rgba)) {
+        run.dropped++;
+      }
+    } catch (_) {
+      // A broken frame channel cannot keep producing video. Native stop still
+      // gets a chance to publish frames already accepted or return its error.
+      if (mounted && _video == run) unawaited(_stopRecording());
+    } finally {
+      run.submitting = false;
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    final run = _video;
+    if (run == null || run.stopping) return;
+    setState(() => run.stopping = true);
+    try {
+      _recordingEnded(await widget.videoRecorder!.stop(run.id));
+    } catch (error) {
+      _recordingEnded((
+        id: run.id,
+        location: null,
+        error: _errorMessage(error),
+      ));
+    }
+  }
+
+  void _recordingEnded(VideoOutcome result) {
+    final run = _video;
+    if (!mounted || run == null || run.id != result.id) return;
+    setState(() => _video = null);
+    final skipped = switch (run.dropped) {
+      0 => '',
+      1 => ' (1 recording frame skipped)',
+      final count => ' ($count recording frames skipped)',
+    };
+    _showCaptureNotice(
+      result.error == null
+          ? 'Saved ${result.id}.mp4 to ${result.location}$skipped'
+          : 'Video save failed: ${result.error}',
+      failed: result.error != null,
+    );
+  }
 
   void _startConnect() {
     if (_connecting != null || _disconnecting != null || _session != null) {
@@ -281,6 +400,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
   }
 
   Future<void> _disconnect() async {
+    unawaited(_stopRecording());
     final id = _session;
     if (id == null) return;
     _timer?.cancel();
@@ -382,9 +502,11 @@ class _ThermalViewerState extends State<ThermalViewer> {
           chromeChanged = true;
         }
         _replacePreview((image: image, frame: frame));
+        _submitVideoFrame(frame);
       }
       _snapshots.value = snapshot;
       if (snapshot.phase == CameraPhase.disconnected) {
+        unawaited(_stopRecording());
         setState(() {
           _session = null;
           _error = snapshot.error;
@@ -402,6 +524,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
       if (stateChanged) _updateBars();
     } catch (error) {
       if (mounted && _session == id && _disconnecting == null) {
+        unawaited(_stopRecording());
         _timer?.cancel();
         _cancelCropUpdate();
         _previewClock.stop();
@@ -929,6 +1052,9 @@ class _ThermalViewerState extends State<ThermalViewer> {
                   ),
                 if (!_clean && _tray == null && _showLiveCaptureNotice)
                   ViewfinderPanel(child: _captureMessage(_captureNotice!)),
+                if (_video case final run?
+                    when run.clock.isRunning && !run.stopping)
+                  ViewfinderPanel(child: RecordingTimer(elapsed: run.clock)),
               ],
             ),
           ),
@@ -995,15 +1121,25 @@ class _ThermalViewerState extends State<ThermalViewer> {
                   spacing: 4,
                   children: [
                     _zoomControls(),
-                    if (widget.captureStore != null)
+                    if (widget.captureStore != null ||
+                        widget.videoRecorder != null)
                       ViewfinderPanel(
                         padding: EdgeInsets.zero,
-                        child: ViewfinderAction(
-                          icon: Icons.photo_camera_outlined,
-                          label: _savingPhoto ? 'Saving photo' : 'Save photo',
-                          onPressed: _savingPhoto
-                              ? null
-                              : () => unawaited(_takePhoto()),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.captureStore != null)
+                              ViewfinderAction(
+                                icon: Icons.photo_camera_outlined,
+                                label: _savingPhoto
+                                    ? 'Saving photo'
+                                    : 'Save photo',
+                                onPressed: _savingPhoto
+                                    ? null
+                                    : () => unawaited(_takePhoto()),
+                              ),
+                            if (widget.videoRecorder != null) _recordAction(),
+                          ],
                         ),
                       ),
                   ],
@@ -1026,6 +1162,26 @@ class _ThermalViewerState extends State<ThermalViewer> {
             ),
         ],
       ],
+    );
+  }
+
+  Widget _recordAction() {
+    final run = _video;
+    final active = run?.clock.isRunning == true && run?.stopping == false;
+    return ViewfinderAction(
+      icon: active ? Icons.stop_circle_outlined : Icons.fiber_manual_record,
+      label: switch (run) {
+        null => 'Record video',
+        _VideoRun(stopping: true) => 'Saving video',
+        _ when active => 'Stop recording',
+        _ => 'Starting recording',
+      },
+      selected: active,
+      onPressed: run == null
+          ? () => unawaited(_startRecording())
+          : active
+          ? () => unawaited(_stopRecording())
+          : null,
     );
   }
 

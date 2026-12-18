@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var usbHost: Mobir3UsbHost? = null
     private var captureHost: Mobir3CaptureHost? = null
+    private var videoHost: Mobir3VideoHost? = null
     private var rotationEvents: EventChannel? = null
     private var viewfinder: MethodChannel? = null
     private var rotationSink: EventChannel.EventSink? = null
@@ -35,6 +36,7 @@ class MainActivity : FlutterActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         usbHost = Mobir3UsbHost(this, messenger)
         captureHost = Mobir3CaptureHost(applicationContext, messenger)
+        videoHost = Mobir3VideoHost(applicationContext, messenger)
         rotationEvents = EventChannel(messenger, "mobir3_usb/display_rotation").also { channel ->
             channel.setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
@@ -61,6 +63,16 @@ class MainActivity : FlutterActivity() {
     private fun stopRotationEvents() {
         if (rotationSink != null) displays.unregisterDisplayListener(rotationListener)
         rotationSink = null
+    }
+
+    override fun onStart() {
+        super.onStart()
+        videoHost?.setForeground(true)
+    }
+
+    override fun onStop() {
+        videoHost?.setForeground(false)
+        super.onStop()
     }
 
     @Suppress("DEPRECATION")
@@ -91,6 +103,8 @@ class MainActivity : FlutterActivity() {
         usbHost = null
         captureHost?.dispose()
         captureHost = null
+        videoHost?.dispose()
+        videoHost = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

@@ -60,6 +60,7 @@ unplugged during capture, plug it back in and click **Reconnect**.
 | Connect / Disconnect / Reconnect | — | Start or stop capture, or reconnect after an error |
 | Shutter | `S` | Trigger the mechanical shutter |
 | Save photo | `P` | Save a rendered PNG and its matching raw Y16 frame on Android and Windows |
+| Record video / Stop recording | — | Record an H.264 MP4 on Android; the REC timer is visible in Clean View |
 | Camera controls → NUC | `N` | Trigger non-uniformity correction |
 | Camera controls → Low / High | `L` / `H` | Switch measurement range |
 | Palette | `C` | Choose Inferno, White-Hot, Black-Hot, Hot, Turbo, or Jet; the picker shows each colour ramp and a suggested use |
@@ -98,6 +99,21 @@ Windows saves both files in `Pictures/MobIR3`. On Android 10 and later, the PNG
 appears in the gallery under `Pictures/MobIR3` and the raw file is in
 `Download/MobIR3`. On Android 7–9, both files go to the app's external
 `Pictures/MobIR3` directory, outside the gallery, and are removed on uninstall.
+
+Android video records the full thermal image without sound or overlays, using
+the preview's palette and contrast. The image angle is fixed at the start of
+each clip. Stop recording to save to `Movies/MobIR3`; Android 7–9 uses the
+app's external `Movies/MobIR3` instead. Disconnecting, unplugging the camera,
+or sending the app to the background also stops and saves. If encoding falls
+behind, the viewer skips recording frames to keep the preview responsive and
+reports the count when saving. Force-stopping the app or losing power can
+interrupt saving. Desktop recording is deferred.
+
+On the Galaxy S10+ with the ES2, the viewer saved a matching PNG/Y16 pair
+and playable H.264 clips after Stop, Home, and a physical camera unplug.
+One 107-second portrait clip decoded at 29.99 FPS. With 1.5× zoom,
+visible-crop contrast, and all three markers enabled, a separate 32-second
+sample sustained 30.0 camera and preview FPS with no preview skips.
 
 ## Python Library and Research Toolkit
 

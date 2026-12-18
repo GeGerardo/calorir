@@ -46,7 +46,7 @@ models and don't establish which controls appear on the ES2.
   on relative display intensity. ES2 picture-in-picture would use the phone
   camera; built-in visible/IR fusion needs separate ES2+ hardware validation.
 
-## Next: Step 5.5 polish and capture
+## Step 5.5 polish and capture
 
 - **Orientation:** On the directly mounted ES2/Galaxy S10+ setup the feed
   starts 90° clockwise; three clockwise taps made it upright. Use a 90°
@@ -68,11 +68,10 @@ models and don't establish which controls appear on the ES2.
   it clear that the PNG reflects the viewer settings. Prefer MediaStore for
   Android gallery images (Android 10+) and the user's Pictures folder on
   Windows; choose a compatible save path for older Android versions and raw data.
-- **Video:** Add a record/stop action with a visible timer. Start with Android
-  MP4/H.264 using MediaCodec and MediaMuxer. Desktop format and encoder remain
-  open: compare Windows Media Foundation, an FFmpeg dependency, or MJPEG/AVI
-  before promising desktop parity. Keep encoding off the preview path and
-  verify playback, dropped frames, and finalization on disconnect or backgrounding.
+- **Video:** The Android recorder uses MediaCodec and MediaMuxer for H.264 MP4.
+  Verify playback, dropped frames, and finalization on disconnect and
+  backgrounding on hardware. Desktop video is a separate follow-up: compare
+  Windows Media Foundation, an FFmpeg dependency, and MJPEG/AVI.
 
 ## Later: thermal image quality
 

@@ -6,6 +6,7 @@ import 'android_camera_backend.dart';
 import 'camera_backend.dart';
 import 'capture_store.dart';
 import 'src/rust/frb_generated.dart';
+import 'video_recorder.dart';
 import 'viewer.dart';
 
 Future<void> main() async {
@@ -22,15 +23,22 @@ Future<void> main() async {
           : Platform.isWindows
           ? const WindowsCaptureStore()
           : null,
+      videoRecorder: Platform.isAndroid ? AndroidVideoRecorder() : null,
     ),
   );
 }
 
 class Mobir3App extends StatelessWidget {
-  const Mobir3App({super.key, required this.backend, this.captureStore});
+  const Mobir3App({
+    super.key,
+    required this.backend,
+    this.captureStore,
+    this.videoRecorder,
+  });
 
   final CameraBackend backend;
   final CaptureStore? captureStore;
+  final VideoRecorder? videoRecorder;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -40,6 +48,10 @@ class Mobir3App extends StatelessWidget {
       brightness: Brightness.dark,
     ),
     debugShowCheckedModeBanner: false,
-    home: ThermalViewer(backend: backend, captureStore: captureStore),
+    home: ThermalViewer(
+      backend: backend,
+      captureStore: captureStore,
+      videoRecorder: videoRecorder,
+    ),
   );
 }
