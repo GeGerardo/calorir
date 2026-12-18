@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -829594828;
+  int get rustContentHash => 935473832;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -105,12 +105,6 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiCameraSetDisplayOptions({
     required int sessionId,
     required PreviewOptions options,
-  });
-
-  Future<void> crateApiCameraSetPreviewOptions({
-    required int sessionId,
-    required Palette palette,
-    required bool minSpan,
   });
 
   Future<StreamStats> crateApiCameraStreamStatsDefault();
@@ -350,43 +344,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiCameraSetPreviewOptions({
-    required int sessionId,
-    required Palette palette,
-    required bool minSpan,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_u_32(sessionId, serializer);
-          sse_encode_palette(palette, serializer);
-          sse_encode_bool(minSpan, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 8,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_String,
-        ),
-        constMeta: kCrateApiCameraSetPreviewOptionsConstMeta,
-        argValues: [sessionId, palette, minSpan],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiCameraSetPreviewOptionsConstMeta =>
-      const TaskConstMeta(
-        debugName: "set_preview_options",
-        argNames: ["sessionId", "palette", "minSpan"],
-      );
-
-  @override
   Future<StreamStats> crateApiCameraStreamStatsDefault() {
     return handler.executeNormal(
       NormalTask(
@@ -395,7 +352,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 8,
             port: port_,
           );
         },

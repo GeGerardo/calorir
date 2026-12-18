@@ -45,16 +45,6 @@ Future<void> sendCommand({
   command: command,
 );
 
-Future<void> setPreviewOptions({
-  required int sessionId,
-  required Palette palette,
-  required bool minSpan,
-}) => RustLib.instance.api.crateApiCameraSetPreviewOptions(
-  sessionId: sessionId,
-  palette: palette,
-  minSpan: minSpan,
-);
-
 Future<void> setDisplayOptions({
   required int sessionId,
   required PreviewOptions options,

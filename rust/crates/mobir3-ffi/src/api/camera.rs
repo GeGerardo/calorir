@@ -147,14 +147,6 @@ pub fn send_command(session_id: u32, command: CameraCommand) -> Result<(), Strin
     session::command(session_id, command)
 }
 
-pub fn set_preview_options(
-    session_id: u32,
-    palette: Palette,
-    min_span: bool,
-) -> Result<(), String> {
-    set_display_options(session_id, PreviewOptions::auto(palette, min_span))
-}
-
 pub fn set_display_options(session_id: u32, options: PreviewOptions) -> Result<(), String> {
     if let Some(window) = options.locked
         && (!window.low.is_finite()
