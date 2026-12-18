@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobir3_viewer/camera_backend.dart';
 import 'package:mobir3_viewer/main.dart';
 import 'package:mobir3_viewer/src/rust/api/camera.dart';
+import 'package:mobir3_viewer/thermal_canvas.dart';
 
 class FakeCamera implements CameraBackend {
   var connections = 0;
@@ -20,7 +21,7 @@ class FakeCamera implements CameraBackend {
   Completer<void>? pendingConnect;
   var disconnects = 0;
   final commands = <CameraCommand>[];
-  final options = <(Palette, bool)>[];
+  final options = <PreviewOptions>[];
 
   @override
   Future<int> connect(Palette palette, bool minSpan) async {
@@ -73,13 +74,70 @@ class FakeCamera implements CameraBackend {
 
   @override
   Future<void> setDisplayOptions(int id, PreviewOptions next) async =>
-      options.add((next.palette, next.minSpan));
+      options.add(next);
 
   @override
   Future<Uint8List> paletteLut(Palette palette) async => Uint8List(1024);
 }
 
+PreviewFrame outdoorFrame({
+  int flags = 0,
+  bool locked = false,
+  DisplayWindow window = const DisplayWindow(low: -32, high: 32),
+}) => PreviewFrame(
+  width: 256,
+  height: 192,
+  rgba: Uint8List(256 * 192 * 4),
+  y16: Int16List(256 * 192),
+  displayWindow: window,
+  palette: Palette.inferno,
+  contrastLocked: locked,
+  minY16: 0,
+  maxY16: 0,
+  stuck: false,
+  telemetryAvailable: true,
+  shutterFlags: flags,
+  reportedRange: 'Low',
+);
+
+Future<void> deliverFrame(
+  WidgetTester tester,
+  FakeCamera camera,
+  PreviewFrame frame,
+) async {
+  camera.preview = frame;
+  await tester.runAsync(() async {
+    final clock = Stopwatch()..start();
+    await tester.pump(const Duration(milliseconds: 32));
+    while (clock.elapsed < const Duration(seconds: 2)) {
+      final canvas = tester
+          .widgetList<ThermalCanvas>(find.byType(ThermalCanvas))
+          .firstOrNull;
+      if (identical(canvas?.preview.value?.frame, frame)) return;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await tester.pump();
+    }
+    fail('The thermal preview did not decode');
+  });
+  await tester.pump();
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const display = MethodChannel('mobir3_usb/display_rotation');
+  const bars = MethodChannel('mobir3_usb/viewfinder');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final barUpdates = <bool>[];
+  setUp(() {
+    barUpdates.clear();
+    messenger.setMockMethodCallHandler(display, (_) async => null);
+    messenger.setMockMethodCallHandler(bars, (call) async {
+      expect(call.method, 'setImmersive');
+      barUpdates.add(call.arguments as bool);
+      return null;
+    });
+  });
   testWidgets('shows the USB error message without the platform wrapper', (
     tester,
   ) async {
@@ -130,6 +188,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 32));
       expect(find.text('Streaming | ZC23A'), findsOneWidget);
+      expect(barUpdates, [true]);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       expect(camera.disconnects, 1);
@@ -137,6 +196,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(camera.disconnects, 2);
+      expect(barUpdates, [true, false]);
     },
   );
 
@@ -178,7 +238,7 @@ void main() {
     await tester.pump();
     expect(camera.commands, [CameraCommand.shutter, CameraCommand.nuc]);
     expect(find.textContaining('Camera is busy'), findsNothing);
-    await tester.tap(find.text('Disconnect'));
+    await tester.tap(find.byTooltip('Disconnect'));
     await tester.pump();
   });
 
@@ -189,13 +249,13 @@ void main() {
     await tester.tap(find.text('Connect'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 32));
-    await tester.tap(find.text('Disconnect'));
+    await tester.tap(find.byTooltip('Disconnect'));
     await tester.pump();
     expect(
       find.textContaining('Camera is still shutting down'),
       findsOneWidget,
     );
-    expect(find.text('Disconnect'), findsOneWidget);
+    expect(find.byTooltip('Disconnect'), findsOneWidget);
 
     camera.phase = CameraPhase.disconnected;
     await tester.pump(const Duration(milliseconds: 32));
@@ -241,7 +301,7 @@ void main() {
     final pending = camera.pendingPoll = Completer<CameraSnapshot>();
     await tester.pump(const Duration(milliseconds: 32));
     expect(camera.pendingPoll, isNull);
-    await tester.tap(find.text('Disconnect'));
+    await tester.tap(find.byTooltip('Disconnect'));
     await tester.pump();
     await tester.tap(find.text('Connect'));
     await tester.pump();
@@ -256,7 +316,7 @@ void main() {
     expect(find.text('Streaming | ZC23A'), findsOneWidget);
     expect(find.byType(RawImage), findsNothing);
     expect(find.text('Stale USB error'), findsNothing);
-    await tester.tap(find.text('Disconnect'));
+    await tester.tap(find.byTooltip('Disconnect'));
     await tester.pump();
   });
 
@@ -270,11 +330,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 32));
     expect(find.text('Streaming | ZC23A'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Camera controls'));
+    await tester.pump();
     await tester.tap(find.text('Shutter'));
     await tester.tap(find.text('NUC'));
     await tester.tap(find.text('High'));
     await tester.tap(find.text('Low'));
-    await tester.tap(find.text('Inferno'));
+    await tester.tap(find.byTooltip('Palette'));
+    await tester.pump();
+    await tester.tap(find.text('Hot'));
+    await tester.tap(find.byTooltip('Contrast'));
+    await tester.pump();
     await tester.tap(find.text('Minimum contrast span'));
     await tester.pump();
     expect(camera.commands, [
@@ -283,7 +349,10 @@ void main() {
       CameraCommand.high,
       CameraCommand.low,
     ]);
-    expect(camera.options, [(Palette.hot, true), (Palette.hot, false)]);
+    expect(camera.options, [
+      const PreviewOptions(palette: Palette.hot, minSpan: true),
+      const PreviewOptions(palette: Palette.hot, minSpan: false),
+    ]);
 
     camera.phase = CameraPhase.disconnected;
     camera.error = 'Bulk IN: endpoint stalled';
@@ -296,8 +365,158 @@ void main() {
     expect(camera.connections, 2);
     expect(find.text('Streaming | ZC23A'), findsOneWidget);
 
-    await tester.tap(find.text('Disconnect'));
+    await tester.tap(find.byTooltip('Disconnect'));
     await tester.pump();
     expect(find.text('Connect'), findsOneWidget);
   });
+
+  testWidgets('compact landscape stays usable at 150% text with Clean View', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(480, 320));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(() async {
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await tester.binding.setSurfaceSize(null);
+    });
+    final camera = FakeCamera();
+    await tester.pumpWidget(Mobir3App(backend: camera));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    await deliverFrame(tester, camera, outdoorFrame());
+    expect(tester.getSize(find.byType(ThermalCanvas)), const Size(480, 320));
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pump();
+    expect(find.text('Reset 1×'), findsOneWidget);
+    await tester.tap(find.text('Reset 1×'));
+    await tester.pump();
+    expect(
+      tester.widget<ThermalCanvas>(find.byType(ThermalCanvas)).geometry.zoom,
+      1,
+    );
+    await tester.tap(find.byTooltip('Palette'));
+    await tester.pump();
+    expect(find.text('White-Hot'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close panel'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.pump();
+    expect(find.byTooltip('Show controls'), findsOneWidget);
+    await deliverFrame(tester, camera, outdoorFrame(flags: 5));
+    expect(find.text('[SHUTTER]'), findsOneWidget);
+    camera.phase = CameraPhase.disconnected;
+    camera.error = 'USB disconnected';
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(find.byTooltip('Show controls'), findsNothing);
+    expect(find.text('Reconnect'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'crop updates coalesce and shutter releases the exact locked window',
+    (tester) async {
+      final camera = FakeCamera();
+      await tester.pumpWidget(Mobir3App(backend: camera));
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      await deliverFrame(tester, camera, outdoorFrame());
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+      await tester.pump();
+      expect(
+        camera.options.single.crop,
+        const SensorCrop(left: 0, top: 0, right: 256, bottom: 192),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(camera.options, hasLength(1));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(camera.options, hasLength(2));
+      expect(
+        camera.options.last.crop,
+        tester.widget<ThermalCanvas>(find.byType(ThermalCanvas)).geometry.crop,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pump();
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        camera.options.last.crop,
+        tester.widget<ThermalCanvas>(find.byType(ThermalCanvas)).geometry.crop,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.pump();
+      expect(
+        camera.options.last.locked,
+        const DisplayWindow(low: -32, high: 32),
+      );
+      expect(camera.options.last.crop, isNull);
+      await deliverFrame(tester, camera, outdoorFrame(locked: true));
+      await tester.tap(find.byTooltip('Contrast'));
+      await tester.pump();
+      await tester.tap(find.text('Re-level'));
+      await tester.pump();
+      expect(camera.options.last.locked, isNull);
+      const newWindow = DisplayWindow(low: 100, high: 200);
+      await deliverFrame(tester, camera, outdoorFrame(window: newWindow));
+      expect(camera.options.last.locked, newWindow);
+      await deliverFrame(tester, camera, outdoorFrame(flags: 1, locked: true));
+      expect(camera.options.last.locked, isNull);
+      expect(camera.options.last.crop, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'Android follows both landscape turns and supports fixed mounts',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final camera = FakeCamera();
+      await tester.pumpWidget(Mobir3App(backend: camera));
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      await deliverFrame(tester, camera, outdoorFrame());
+      int turns() => tester
+          .widget<ThermalCanvas>(find.byType(ThermalCanvas))
+          .geometry
+          .turns;
+      Future<void> updateDisplay(int value) async {
+        await messenger.handlePlatformMessage(
+          display.name,
+          const StandardMethodCodec().encodeSuccessEnvelope(value),
+          (_) {},
+        );
+        await tester.pump();
+      }
+
+      await tester.tap(find.byTooltip('Rotate 90°'));
+      await tester.pump();
+      expect(turns(), 1);
+      await updateDisplay(1);
+      expect(turns(), 0);
+      await updateDisplay(3);
+      expect(turns(), 2);
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(() async {
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        await tester.binding.setSurfaceSize(null);
+      });
+      await deliverFrame(
+        tester,
+        camera,
+        outdoorFrame(window: const DisplayWindow(low: -30000, high: -29000)),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Camera controls'));
+      await tester.pump();
+      await tester.tap(find.text('Follow phone rotation'));
+      await tester.pump();
+      await updateDisplay(0);
+      expect(turns(), 2);
+    },
+  );
 }

@@ -24,12 +24,12 @@ the meantime.
    descriptor acquisition. Reuse the Rust `nusb` transport, parser, and Flutter
    preview. Verify sustained streaming, controls, and reconnect on a physical
    Android device before claiming support.
-5. Improve the shared viewer for outdoor use. Android field feedback: the
-   buttons and diagnostics take too much room, especially in landscape, and the
-   thermal image appeared rotated by 90°. Prioritize a preview-first layout with
-   collapsible controls and diagnostics, then validate image orientation with a
-   known upright target in portrait and both landscape directions. Include a
-   manual rotation control for different camera mountings.
+5. The outdoor viewer adds a preview-first layout, collapsible controls and
+   diagnostics, manual rotation, Android display-rotation tracking, zoom and
+   pan, and outdoor contrast and marker tools. Validate the image orientation
+   with a known upright target in portrait and both landscape directions. Compare
+   full-frame auto contrast, visible-crop auto contrast, and lock while panning
+   outdoors before changing the default.
 
 ## FocusIR ideas for the viewer
 
@@ -38,11 +38,9 @@ markers, zoom buttons, rotation, a palette chooser, stills/video, picture-in-pic
 and temperature-based isotherms and alarms. The resources cover multiple camera
 models and don't establish which controls appear on the ES2.
 
-- **Outdoor viewer first:** a visible zoom multiplier and one-tap reset, clear
-  White-Hot/Black-Hot choices with examples, and optional center and relative
-  high/low markers. Keep the markers aligned with the visible crop and label
-  them as relative Y16 values. Compare crop-based auto-contrast and contrast
-  lock during panning before choosing defaults.
+- **Outdoor viewer:** The viewer has a zoom multiplier and one-tap reset,
+  White-Hot and Black-Hot with colour ramp previews, and optional center and
+  relative high/low Y16 markers aligned with the visible crop.
 - **Capture next:** start with a still that preserves the signed Y16 samples
   alongside the rendered image, then evaluate video if it is useful in the field.
 - **After radiometry:** calibrated center/spot readings, upper/lower or band

@@ -5,8 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'android_viewfinder.dart';
 import 'camera_backend.dart';
 import 'src/rust/api/camera.dart';
+import 'thermal_canvas.dart';
+import 'thermal_markers.dart';
+import 'viewer_geometry.dart';
+import 'viewfinder_controls.dart';
 
 String _errorMessage(Object error) => switch (error) {
   PlatformException(message: final String message) when message.isNotEmpty =>
@@ -30,12 +35,32 @@ class _ThermalViewerState extends State<ThermalViewer> {
   Future<void>? _disconnecting;
   Timer? _timer;
   bool _polling = false;
-  CameraSnapshot? _snapshot;
-  PreviewFrame? _frame;
-  ui.Image? _image;
+  final _preview = ValueNotifier<RenderedPreview?>(null);
+  final _snapshots = ValueNotifier<CameraSnapshot?>(null);
+  CameraSnapshot? get _snapshot => _snapshots.value;
+  PreviewFrame? get _frame => _preview.value?.frame;
   String? _error;
   Palette _palette = Palette.inferno;
+  final _luts = <Palette, List<Color>>{};
   bool _minSpan = true;
+  bool _cropAuto = false;
+  DisplayWindow? _locked;
+  bool _releveling = false;
+  PreviewOptions? _sentOptions;
+  bool _sendingOptions = false;
+  bool _optionsDirty = false;
+  Timer? _cropTimer;
+  ViewportGeometry? _geometry;
+  double _zoom = 1;
+  Offset _focus = sensorCenter;
+  int _mountTurns = 0;
+  int _displayTurns = 0;
+  bool _followDisplay = true;
+  bool _immersive = false;
+  StreamSubscription<int>? _displaySubscription;
+  bool _clean = false;
+  ViewerTray? _tray;
+  Set<ThermalMarker> _markers = {};
   final Stopwatch _previewClock = Stopwatch();
   int _previewFrames = 0;
 
@@ -45,6 +70,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
     _lifecycle = AppLifecycleListener(
       onStateChange: (_) {
         if (_androidInBackground) _startDisconnect();
+        _updateBars();
       },
       onExitRequested: () async {
         try {
@@ -60,18 +86,78 @@ class _ThermalViewerState extends State<ThermalViewer> {
         return ui.AppExitResponse.exit;
       },
     );
+    if (_android) {
+      _displaySubscription = androidDisplayTurns.listen(
+        (turns) {
+          if (!mounted || _displayTurns == turns) return;
+          setState(() {
+            _focus = _geometry?.focus ?? _focus;
+            _displayTurns = turns;
+          });
+        },
+        onError: (Object _) {
+          // Manual rotation remains available if there is no display feed.
+        },
+      );
+    }
+    unawaited(_loadPalettes());
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
     _timer?.cancel();
-    _image?.dispose();
+    _cropTimer?.cancel();
+    unawaited(_displaySubscription?.cancel());
+    _updateBars(forceVisible: true);
+    _preview.value?.image.dispose();
+    _preview.dispose();
+    _snapshots.dispose();
     final id = _session;
     if (id != null && _disconnecting == null) {
       unawaited(widget.backend.disconnect(id).catchError((Object _) {}));
     }
     super.dispose();
+  }
+
+  bool get _android => defaultTargetPlatform == TargetPlatform.android;
+
+  void _updateBars({bool forceVisible = false}) {
+    final immersive =
+        _android && !forceVisible && _streaming && !_androidInBackground;
+    if (immersive == _immersive) return;
+    _immersive = immersive;
+    unawaited(setAndroidImmersive(immersive).catchError((Object _) {}));
+  }
+
+  Future<void> _loadPalettes() async {
+    try {
+      final tables = await Future.wait(
+        Palette.values.map((palette) async {
+          final rgba = await widget.backend.paletteLut(palette);
+          return [
+            for (var i = 0; i + 3 < rgba.length; i += 4)
+              Color.fromARGB(rgba[i + 3], rgba[i], rgba[i + 1], rgba[i + 2]),
+          ];
+        }),
+      );
+      if (mounted) {
+        setState(() {
+          for (var i = 0; i < tables.length; i++) {
+            if (tables[i].length == 256) _luts[Palette.values[i]] = tables[i];
+          }
+        });
+      }
+    } catch (error) {
+      debugPrint('Could not load palette previews: $error');
+    }
+  }
+
+  void _replacePreview(RenderedPreview? next) {
+    final old = _preview.value;
+    _preview.value = next;
+    // RawImage gives its RenderImage a cloned handle before painting.
+    old?.image.dispose();
   }
 
   void _startConnect() {
@@ -93,10 +179,13 @@ class _ThermalViewerState extends State<ThermalViewer> {
         await backend.disconnect(id);
         return;
       }
-      _snapshot = null;
-      _image?.dispose();
-      _image = null;
-      _frame = null;
+      _snapshots.value = null;
+      _replacePreview(null);
+      _sentOptions = PreviewOptions(palette: _palette, minSpan: _minSpan);
+      _locked = null;
+      _releveling = false;
+      _zoom = 1;
+      _focus = sensorCenter;
       _previewClock
         ..reset()
         ..stop();
@@ -115,7 +204,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
   }
 
   bool get _androidInBackground =>
-      defaultTargetPlatform == TargetPlatform.android &&
+      _android &&
       switch (WidgetsBinding.instance.lifecycleState) {
         AppLifecycleState.hidden ||
         AppLifecycleState.paused ||
@@ -135,7 +224,10 @@ class _ThermalViewerState extends State<ThermalViewer> {
     final disconnecting = _disconnect();
     setState(() {
       _disconnecting = disconnecting;
+      _clean = false;
+      _tray = null;
     });
+    _updateBars();
   }
 
   Future<void> _disconnect() async {
@@ -148,7 +240,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
       stopped = true;
       final snapshot = await widget.backend.poll(id);
       if (!mounted) return;
-      _snapshot = snapshot;
+      _snapshots.value = snapshot;
       _error = snapshot.error;
     } catch (error) {
       _error = _errorMessage(error);
@@ -159,11 +251,13 @@ class _ThermalViewerState extends State<ThermalViewer> {
           if (stopped) {
             _session = null;
             _previewClock.stop();
+            _replacePreview(null);
           } else {
             // A timed-out stop request can still finish on the worker.
             _startPolling();
           }
         });
+        _updateBars();
       }
     }
   }
@@ -176,7 +270,18 @@ class _ThermalViewerState extends State<ThermalViewer> {
       final snapshot = await widget.backend.poll(id);
       if (!mounted || _session != id || _disconnecting != null) return;
       final frame = snapshot.preview;
-      if (frame == null && snapshot.phase == _snapshot?.phase) return;
+      final lastSnapshot = _snapshot;
+      final previous = _frame;
+      final stateChanged =
+          snapshot.phase != lastSnapshot?.phase ||
+          snapshot.model != lastSnapshot?.model;
+      if (frame == null &&
+          !stateChanged &&
+          snapshot.error == lastSnapshot?.error &&
+          snapshot.stats == lastSnapshot?.stats) {
+        return;
+      }
+      var chromeChanged = stateChanged;
       if (frame != null) {
         final ready = Completer<ui.Image>();
         ui.decodeImageFromPixels(
@@ -197,21 +302,51 @@ class _ThermalViewerState extends State<ThermalViewer> {
           image.dispose();
           return;
         }
-        _image?.dispose();
-        _image = image;
-        _frame = frame;
         _previewClock.start();
         _previewFrames++;
+        chromeChanged |=
+            previous == null ||
+            previous.reportedRange != frame.reportedRange ||
+            previous.shutterFlags != frame.shutterFlags ||
+            previous.stuck != frame.stuck ||
+            previous.contrastLocked != frame.contrastLocked ||
+            previous.telemetryAvailable != frame.telemetryAvailable ||
+            previous.width != frame.width ||
+            previous.height != frame.height;
+        if (frame.stuck) _clean = false;
+        final rangeChanged =
+            previous?.reportedRange != null &&
+            frame.reportedRange != null &&
+            previous!.reportedRange != frame.reportedRange;
+        if ((frame.shutterFlags ?? 0) != 0 || rangeChanged) {
+          if (_locked != null || _releveling) {
+            _locked = null;
+            _releveling = false;
+            chromeChanged = true;
+          }
+        } else if (_releveling && !frame.contrastLocked) {
+          _locked = frame.displayWindow;
+          _releveling = false;
+          chromeChanged = true;
+        }
+        _replacePreview((image: image, frame: frame));
       }
-      setState(() {
-        _snapshot = snapshot;
-        if (snapshot.phase == CameraPhase.disconnected) {
+      _snapshots.value = snapshot;
+      if (snapshot.phase == CameraPhase.disconnected) {
+        setState(() {
           _session = null;
           _error = snapshot.error;
           _timer?.cancel();
           _previewClock.stop();
-        }
-      });
+          _clean = false;
+          _tray = null;
+          _replacePreview(null);
+        });
+      } else if (chromeChanged) {
+        setState(() {});
+        _requestOptions();
+      }
+      if (stateChanged) _updateBars();
     } catch (error) {
       if (mounted && _session == id && _disconnecting == null) {
         _timer?.cancel();
@@ -219,7 +354,11 @@ class _ThermalViewerState extends State<ThermalViewer> {
         setState(() {
           _session = null;
           _error = _errorMessage(error);
+          _clean = false;
+          _tray = null;
+          _replacePreview(null);
         });
+        _updateBars();
         await widget.backend.disconnect(id).catchError((Object _) {});
       }
     } finally {
@@ -230,23 +369,57 @@ class _ThermalViewerState extends State<ThermalViewer> {
   Future<void> _send(CameraCommand command) async {
     final id = _session;
     if (!_streaming || id == null) return;
+    if (_locked != null || _releveling) {
+      _changeContrast(() {
+        _locked = null;
+        _releveling = false;
+      });
+    }
     await _runControl(id, () => widget.backend.command(id, command));
   }
 
-  Future<void> _setOptions(Palette palette, bool minSpan) async {
-    final id = _session;
-    if (!_streaming || id == null) return;
+  void _changeContrast(VoidCallback change) {
+    if (!_streaming) return;
+    setState(change);
+    _requestOptions();
+  }
+
+  void _requestOptions() {
+    _cropTimer?.cancel();
+    _optionsDirty = true;
+    if (!_sendingOptions) unawaited(_flushOptions());
+  }
+
+  Future<void> _flushOptions() async {
+    _sendingOptions = true;
+    try {
+      while (mounted && _optionsDirty && _streaming) {
+        _optionsDirty = false;
+        final id = _session!;
+        final options = PreviewOptions(
+          palette: _palette,
+          minSpan: _minSpan,
+          crop: _cropAuto && _locked == null ? _geometry?.crop : null,
+          locked: _locked,
+        );
+        if (_sentOptions == options) continue;
+        try {
+          await widget.backend.setDisplayOptions(id, options);
+          if (mounted && _session == id) _sentOptions = options;
+        } catch (error) {
+          if (mounted && _session == id && _streaming) _showControlError(error);
+        }
+      }
+    } finally {
+      _sendingOptions = false;
+    }
+  }
+
+  void _showControlError(Object error) {
     setState(() {
-      _palette = palette;
-      _minSpan = minSpan;
+      _error = _errorMessage(error);
+      _clean = false;
     });
-    await _runControl(
-      id,
-      () => widget.backend.setDisplayOptions(
-        id,
-        PreviewOptions(palette: palette, minSpan: minSpan),
-      ),
-    );
   }
 
   Future<void> _runControl(int id, Future<void> Function() control) async {
@@ -257,7 +430,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
       }
     } catch (error) {
       if (mounted && _session == id && _streaming) {
-        setState(() => _error = _errorMessage(error));
+        _showControlError(error);
       }
     }
   }
@@ -269,22 +442,78 @@ class _ThermalViewerState extends State<ThermalViewer> {
 
   void _cyclePalette() {
     final next = Palette.values[(_palette.index + 1) % Palette.values.length];
-    unawaited(_setOptions(next, _minSpan));
+    _changeContrast(() => _palette = next);
   }
 
-  String _paletteName(Palette palette) => switch (palette) {
-    Palette.inferno => 'Inferno',
-    Palette.hot => 'Hot',
-    Palette.jet => 'Jet',
-    Palette.turbo => 'Turbo',
-    Palette.gray => 'White-Hot',
-    Palette.blackHot => 'Black-Hot',
-  };
+  int get _turns =>
+      (_mountTurns - (_android && _followDisplay ? _displayTurns : 0)) % 4;
+
+  void _rotate() => setState(() {
+    _focus = _geometry?.focus ?? _focus;
+    _mountTurns = (_mountTurns + 1) % 4;
+  });
+
+  void _changeView(double zoom, Offset focus) => setState(() {
+    _zoom = zoom.clamp(1.0, thermalZoomMax);
+    final geometry = _geometry;
+    _focus = geometry == null
+        ? sensorCenter
+        : ViewportGeometry(
+            geometry.viewport,
+            geometry.sensor,
+            _turns,
+            _zoom,
+            focus,
+          ).focus;
+  });
+
+  void _layoutPreview(Size size) {
+    final frame = _frame;
+    final before = _geometry;
+    _geometry = frame == null || size.isEmpty
+        ? null
+        : ViewportGeometry(
+            size,
+            Size(frame.width.toDouble(), frame.height.toDouble()),
+            _turns,
+            _zoom,
+            _focus,
+          );
+    if (!_cropAuto || _locked != null || _geometry?.crop == before?.crop) {
+      return;
+    }
+    _cropTimer ??= Timer(const Duration(milliseconds: 50), () {
+      _cropTimer = null;
+      if (mounted) _requestOptions();
+    });
+  }
+
+  void _toggleClean() => setState(() {
+    if (_tray != null) {
+      _tray = null;
+    } else if (_error == null && _frame?.stuck != true) {
+      _clean = !_clean;
+    }
+  });
+
+  void _openTray(ViewerTray tray) => setState(() {
+    _clean = false;
+    _tray = _tray == tray ? null : tray;
+  });
+
+  bool get _canLock => _frame != null && (_frame!.shutterFlags ?? 0) == 0;
+
+  void _toggleLock() => _changeContrast(() {
+    if (_locked != null || _releveling) {
+      _locked = null;
+      _releveling = false;
+    } else if (_canLock && !_frame!.contrastLocked) {
+      _locked = _frame!.displayWindow;
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
-    final stats = _snapshot?.stats;
-    final frame = _frame;
     final connecting =
         _connecting != null ||
         (_session != null && _snapshot == null) ||
@@ -296,9 +525,6 @@ class _ThermalViewerState extends State<ThermalViewer> {
       (_, _, true) => 'Streaming',
       _ => 'Disconnected',
     };
-    final fps = _previewClock.elapsedMicroseconds == 0
-        ? 0.0
-        : (_previewFrames - 1) * 1000000 / _previewClock.elapsedMicroseconds;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(
@@ -323,133 +549,734 @@ class _ThermalViewerState extends State<ThermalViewer> {
             unawaited(_send(CameraCommand.high)),
         const SingleActivator(LogicalKeyboardKey.keyC): _cyclePalette,
         const SingleActivator(LogicalKeyboardKey.keyM): () =>
-            unawaited(_setOptions(_palette, !_minSpan)),
+            _changeContrast(() {
+              if (_locked == null) _minSpan = !_minSpan;
+            }),
+        const SingleActivator(LogicalKeyboardKey.keyR): () {
+          if (_streaming) _rotate();
+        },
+        const SingleActivator(LogicalKeyboardKey.keyK): _toggleLock,
+        const SingleActivator(LogicalKeyboardKey.keyG): () =>
+            _changeContrast(() => _cropAuto = !_cropAuto),
+        const SingleActivator(LogicalKeyboardKey.keyX): () {
+          if (_streaming) {
+            setState(
+              () => _markers = _markers.isEmpty
+                  ? {ThermalMarker.center}
+                  : _markers.length == 1
+                  ? ThermalMarker.values.toSet()
+                  : {},
+            );
+          }
+        },
+        const SingleActivator(LogicalKeyboardKey.keyI): () =>
+            _openTray(ViewerTray.diagnostics),
+        const SingleActivator(LogicalKeyboardKey.keyV): () {
+          if (_streaming) _toggleClean();
+        },
+        for (final key in [
+          LogicalKeyboardKey.equal,
+          LogicalKeyboardKey.add,
+          LogicalKeyboardKey.numpadAdd,
+        ])
+          SingleActivator(key): () {
+            if (_streaming) {
+              _changeView(_zoom * 1.5, _geometry?.focus ?? _focus);
+            }
+          },
+        for (final key in [
+          LogicalKeyboardKey.minus,
+          LogicalKeyboardKey.numpadSubtract,
+        ])
+          SingleActivator(key): () {
+            if (_streaming) {
+              _changeView(_zoom / 1.5, _geometry?.focus ?? _focus);
+            }
+          },
+        const SingleActivator(LogicalKeyboardKey.digit0): () {
+          if (_streaming) _changeView(1, sensorCenter);
+        },
       },
       child: Focus(
         autofocus: true,
-        child: Scaffold(
-          appBar: AppBar(title: const Text('MobIR 3.0 Thermal Viewer')),
-          body: SafeArea(
-            top: false,
-            child: LayoutBuilder(
-              builder: (context, constraints) => Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light,
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            body: LayoutBuilder(
+              builder: (context, constraints) {
+                _layoutPreview(constraints.biggest);
+                if (!_streaming) {
+                  return _connectionCard(status, connecting || disconnecting);
+                }
+                return Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        FilledButton(
-                          onPressed: disconnecting || _connecting != null
-                              ? null
-                              : _session != null
-                              ? _startDisconnect
-                              : _startConnect,
-                          child: Text(
-                            _session != null
-                                ? 'Disconnect'
-                                : _error != null
-                                ? 'Reconnect'
-                                : 'Connect',
-                          ),
-                        ),
-                        _control('Shutter', CameraCommand.shutter),
-                        _control('NUC', CameraCommand.nuc),
-                        _control('Low', CameraCommand.low),
-                        _control('High', CameraCommand.high),
-                        OutlinedButton(
-                          onPressed: _streaming ? _cyclePalette : null,
-                          child: Text(_paletteName(_palette)),
-                        ),
-                        FilterChip(
-                          label: const Text('Minimum contrast span'),
-                          selected: _minSpan,
-                          onSelected: _streaming
-                              ? (enabled) =>
-                                    unawaited(_setOptions(_palette, enabled))
-                              : null,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: ColoredBox(
-                        color: Colors.black,
-                        child: Center(
-                          child: _image == null || !_streaming
-                              ? Text(
-                                  status,
-                                  style: const TextStyle(color: Colors.white),
-                                )
-                              : SizedBox.expand(
-                                  child: RawImage(
-                                    image: _image,
-                                    fit: BoxFit.contain,
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: constraints.maxHeight / 3,
-                      ),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              [
-                                status,
-                                ?_snapshot?.model,
-                                if (frame != null && _streaming) ...[
-                                  ?frame.reportedRange,
-                                  if (!frame.telemetryAvailable)
-                                    'Shutter telemetry unavailable',
-                                  if (frame.stuck)
-                                    '[STUCK 0x${frame.shutterFlags!.toRadixString(16).padLeft(4, '0')}]'
-                                  else if ((frame.shutterFlags ?? 0) != 0)
-                                    '[SHUTTER]',
-                                  'Y16 [${frame.minY16}..${frame.maxY16}]',
-                                  _minSpan ? 'Span ≥ 64' : 'Span auto',
-                                ],
-                              ].join(' | '),
-                            ),
-                            if (_error case final error?)
-                              Text(
-                                error,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                              ),
-                            if (stats != null)
-                              Text(
-                                '${stats.frames} frames in ${stats.seconds.toStringAsFixed(2)} s | '
-                                'Camera ${stats.cameraFps.toStringAsFixed(1)} FPS | '
-                                'Preview ${fps.toStringAsFixed(1)} FPS | '
-                                'Max gap ${stats.maxGap.toStringAsFixed(3)} s | '
-                                'Preview skips ${stats.uiDroppedFrames}\n'
-                                'Parser drops ${stats.streamDroppedBytes} (initial ${stats.initialDroppedBytes}) | '
-                                'Bad end markers ${stats.streamBadEndMarkers} (initial ${stats.initialBadEndMarkers})'
-                                '${stats.sinceLastFrame == null ? '' : ' | Since last frame ${stats.sinceLastFrame!.toStringAsFixed(3)} s'}',
-                              ),
-                          ],
+                    if (_geometry case final geometry?)
+                      ThermalCanvas(
+                        geometry: geometry,
+                        preview: _preview,
+                        markers: _markers,
+                        onViewChanged: _changeView,
+                        onTap: _toggleClean,
+                      )
+                    else
+                      const Center(child: Text('Waiting for first frame…')),
+                    SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: LayoutBuilder(
+                          builder: (context, available) =>
+                              _liveHud(available.biggest),
                         ),
                       ),
                     ),
                   ],
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _connectionCard(String status, bool busy) => SafeArea(
+    child: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: ViewfinderPanel(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.sensors,
+                  size: 36,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'MobIR 3.0',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 4),
+                Text(busy ? status : 'Thermal viewer'),
+                const SizedBox(height: 12),
+                Text(
+                  _error ??
+                      (busy
+                          ? 'This may take a moment.'
+                          : 'Attach your MobIR camera over USB to start a live view.'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _error == null
+                        ? null
+                        : Theme.of(context).colorScheme.error,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: busy ? null : _startConnect,
+                  icon: const Icon(Icons.usb),
+                  label: Text(_error == null ? 'Connect' : 'Reconnect'),
+                ),
+                if (busy && _session != null && _disconnecting == null)
+                  TextButton(
+                    onPressed: _startDisconnect,
+                    child: const Text('Cancel connection'),
+                  ),
+                if (_snapshot?.stats case final stats? when !busy) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${stats.frames} frames · ${stats.cameraFps.toStringAsFixed(1)} camera FPS',
+                  ),
+                  TextButton(
+                    onPressed: () => _openTray(ViewerTray.diagnostics),
+                    child: const Text('Diagnostics'),
+                  ),
+                  if (_tray == ViewerTray.diagnostics) _diagnostics(),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _liveHud(Size size) {
+    final wide = size.width > size.height && size.width >= 440;
+    final frame = _frame;
+    final alert = switch (frame) {
+      PreviewFrame(stuck: true, :final shutterFlags) =>
+        '[STUCK 0x${(shutterFlags ?? 0).toRadixString(16).padLeft(4, '0')}]',
+      PreviewFrame(:final shutterFlags) when (shutterFlags ?? 0) != 0 =>
+        '[SHUTTER]',
+      PreviewFrame(telemetryAvailable: false) => 'Shutter status unavailable',
+      _ => null,
+    };
+    final primary = Theme.of(context).colorScheme.primary;
+    final compact = size.height < 330;
+    final labeledDock = !wide && size.width >= 312;
+    String? caption(String text) => labeledDock ? text : null;
+    final dockOffset = labeledDock ? 62.0 : 54.0;
+    final tools = [
+      _trayAction(
+        ViewerTray.palette,
+        Icons.palette_outlined,
+        'Palette',
+        caption: caption('Palette'),
+      ),
+      _trayAction(
+        ViewerTray.contrast,
+        Icons.contrast,
+        'Contrast',
+        caption: caption('Contrast'),
+      ),
+      ViewfinderAction(
+        icon: Icons.camera,
+        label: 'Shutter',
+        caption: caption('Shutter'),
+        selected: true,
+        onPressed: () => unawaited(_send(CameraCommand.shutter)),
+      ),
+      _trayAction(
+        ViewerTray.markers,
+        Icons.gps_fixed,
+        'Markers',
+        caption: caption('Markers'),
+      ),
+      _trayAction(
+        ViewerTray.camera,
+        Icons.tune,
+        'Camera controls',
+        caption: caption('Camera'),
+      ),
+    ];
+    return Stack(
+      children: [
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!_clean)
+                  ViewfinderPanel(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.circle, size: 8, color: primary),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            frame == null
+                                ? ['Streaming', ?_snapshot?.model].join(' | ')
+                                : [
+                                    'Live',
+                                    ?frame.reportedRange,
+                                    ?_snapshot?.model,
+                                  ].join(' · '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (_locked != null && _frame?.contrastLocked == true)
+                          ViewfinderAction(
+                            icon: Icons.lock,
+                            label: 'Unlock contrast',
+                            onPressed: _toggleLock,
+                          ),
+                        ViewfinderAction(
+                          icon: Icons.rotate_right,
+                          label: 'Rotate 90°',
+                          onPressed: _rotate,
+                        ),
+                        if (size.width >= 390)
+                          _trayAction(
+                            ViewerTray.diagnostics,
+                            Icons.monitor_heart_outlined,
+                            'Diagnostics',
+                          ),
+                        ViewfinderAction(
+                          icon: Icons.power_settings_new,
+                          label: 'Disconnect',
+                          onPressed: _startDisconnect,
+                        ),
+                      ],
+                    ),
+                  ),
+                if (alert != null || _error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: ViewfinderPanel(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          [?alert, ?_error].join(' · '),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _error != null || frame?.stuck == true
+                                ? Theme.of(context).colorScheme.error
+                                : primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (_clean)
+          Align(
+            alignment: Alignment.bottomRight,
+            child: ViewfinderPanel(
+              padding: EdgeInsets.zero,
+              child: ViewfinderAction(
+                icon: Icons.visibility,
+                label: 'Show controls',
+                onPressed: _toggleClean,
+              ),
+            ),
+          )
+        else ...[
+          if (wide)
+            Positioned(
+              top: 58,
+              bottom: 8,
+              right: _android ? 8 : 0,
+              child: Center(
+                child: ViewfinderPanel(
+                  padding: EdgeInsets.zero,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: tools,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: ViewfinderPanel(
+                padding: EdgeInsets.zero,
+                child: Wrap(alignment: WrapAlignment.center, children: tools),
+              ),
+            ),
+          if (frame != null) ...[
+            if (wide && size.height >= 250)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _displayScale(vertical: true),
+              )
+            else if (!wide && size.height >= 400 && _tray == null)
+              Positioned(
+                bottom: dockOffset + 56,
+                left: 0,
+                right: 0,
+                child: Center(child: _displayScale(vertical: false)),
+              ),
+            Positioned(
+              bottom: wide ? 0 : dockOffset,
+              left: wide ? 60 : 0,
+              right: wide ? 60 : 0,
+              child: Center(child: _zoomControls()),
+            ),
+          ],
+          if (_tray != null)
+            Positioned(
+              top: alert != null || _error != null ? 104 : (compact ? 54 : 62),
+              bottom: wide ? 56 : dockOffset + 54,
+              left: wide ? 53 : 0,
+              right: wide ? (_android ? 62 : 54) : 0,
+              child: Align(
+                alignment: wide
+                    ? Alignment.centerRight
+                    : Alignment.bottomCenter,
+                child: _toolTray(_tray!),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _zoomControls() => ViewfinderPanel(
+    padding: EdgeInsets.zero,
+    child: Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: WrapAlignment.center,
+      children: [
+        ViewfinderAction(
+          icon: Icons.remove,
+          label: 'Zoom out',
+          onPressed: _zoom > 1
+              ? () => _changeView(_zoom / 1.5, _geometry!.focus)
+              : null,
+        ),
+        Text(
+          '${_zoom.toStringAsFixed(1)}×',
+          style: const TextStyle(
+            fontSize: 12,
+            fontFeatures: [ui.FontFeature.tabularFigures()],
+          ),
+        ),
+        ViewfinderAction(
+          icon: Icons.add,
+          label: 'Zoom in',
+          onPressed: _zoom < thermalZoomMax
+              ? () => _changeView(_zoom * 1.5, _geometry!.focus)
+              : null,
+        ),
+        if (_zoom > 1)
+          TextButton(
+            onPressed: () => _changeView(1, sensorCenter),
+            child: const Text('Reset 1×'),
+          ),
+      ],
+    ),
+  );
+
+  Widget _displayScale({
+    required bool vertical,
+  }) => ValueListenableBuilder<RenderedPreview?>(
+    valueListenable: _preview,
+    builder: (context, preview, _) {
+      if (preview == null) return const SizedBox.shrink();
+      final frame = preview.frame;
+      final window = frame.displayWindow;
+      final low = window.low.toStringAsFixed(0);
+      final high = window.high.toStringAsFixed(0);
+      final ramp = PaletteRamp(lut: _luts[frame.palette], vertical: vertical);
+      return Semantics(
+        label: 'Display Y16: $low to $high',
+        child: ViewfinderPanel(
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(fontSize: 11),
+            child: vertical
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [Text(high), ramp, Text(low), const Text('Y16')],
+                  )
+                : SizedBox(
+                    width: 152,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(low),
+                              ),
+                            ),
+                            const Text('Y16'),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(high),
+                              ),
+                            ),
+                          ],
+                        ),
+                        ramp,
+                      ],
+                    ),
+                  ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _trayAction(
+    ViewerTray tray,
+    IconData icon,
+    String label, {
+    String? caption,
+  }) => ViewfinderAction(
+    icon: icon,
+    label: label,
+    caption: caption,
+    selected: _tray == tray,
+    onPressed: () => _openTray(tray),
+  );
+
+  Widget _toolTray(ViewerTray tray) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 360),
+    child: ViewfinderPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(switch (tray) {
+                  ViewerTray.palette => 'Palette',
+                  ViewerTray.contrast => 'Contrast',
+                  ViewerTray.markers => 'Relative Y16 markers',
+                  ViewerTray.camera => 'Camera controls',
+                  ViewerTray.diagnostics => 'Diagnostics',
+                }, style: Theme.of(context).textTheme.titleMedium),
+              ),
+              ViewfinderAction(
+                icon: Icons.close,
+                label: 'Close panel',
+                onPressed: () => _openTray(tray),
+              ),
+            ],
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: switch (tray) {
+                ViewerTray.palette => _paletteTray(),
+                ViewerTray.contrast => _contrastTray(),
+                ViewerTray.markers => _markerTray(),
+                ViewerTray.camera => _cameraTray(),
+                ViewerTray.diagnostics => _diagnostics(),
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _paletteTray() => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(child: Text('Lower Y16', style: TextStyle(fontSize: 11))),
+          Flexible(
+            child: Text(
+              'Higher Y16',
+              textAlign: TextAlign.end,
+              style: TextStyle(fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+      for (final palette in [
+        Palette.inferno,
+        Palette.gray,
+        Palette.blackHot,
+        Palette.hot,
+        Palette.turbo,
+        Palette.jet,
+      ])
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          title: Text(palette.label),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(palette.description),
+              const SizedBox(height: 4),
+              PaletteRamp(lut: _luts[palette]),
+            ],
+          ),
+          trailing: palette == _palette ? const Icon(Icons.check) : null,
+          selected: palette == _palette,
+          onTap: () => _changeContrast(() => _palette = palette),
+        ),
+    ],
+  );
+
+  Widget _contrastTray() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'Auto contrast uses either the whole image or just the area in view.',
+      ),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoiceChip(
+            label: const Text('Full frame'),
+            selected: !_cropAuto,
+            onSelected: _locked != null
+                ? null
+                : (_) => _changeContrast(() => _cropAuto = false),
+          ),
+          ChoiceChip(
+            label: const Text('Visible crop'),
+            selected: _cropAuto,
+            onSelected: _locked != null
+                ? null
+                : (_) => _changeContrast(() => _cropAuto = true),
+          ),
+          FilterChip(
+            label: const Text('Minimum contrast span'),
+            selected: _minSpan,
+            onSelected: _locked != null
+                ? null
+                : (value) => _changeContrast(() => _minSpan = value),
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      Wrap(
+        spacing: 8,
+        children: [
+          OutlinedButton.icon(
+            icon: Icon(_locked == null ? Icons.lock_outline : Icons.lock_open),
+            onPressed: _canLock || _locked != null || _releveling
+                ? _toggleLock
+                : null,
+            label: Text(
+              _locked != null
+                  ? 'Unlock contrast'
+                  : _releveling
+                  ? 'Cancel re-level'
+                  : 'Lock contrast',
+            ),
+          ),
+          if (_locked != null)
+            TextButton(
+              onPressed: () => _changeContrast(() {
+                _locked = null;
+                _releveling = true;
+              }),
+              child: const Text('Re-level'),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _markerTray() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('Signed thermal counts from the visible crop.'),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final marker in ThermalMarker.values)
+            FilterChip(
+              label: Text(switch (marker) {
+                ThermalMarker.center => 'Center',
+                ThermalMarker.high => 'Highest',
+                ThermalMarker.low => 'Lowest',
+              }),
+              selected: _markers.contains(marker),
+              onSelected: (enabled) => setState(
+                () => _markers = {
+                  for (final previous in _markers)
+                    if (previous != marker) previous,
+                  if (enabled) marker,
+                },
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _cameraTray() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          _control('Shutter', CameraCommand.shutter),
+          _control('NUC', CameraCommand.nuc),
+          _control('Low', CameraCommand.low),
+          _control('High', CameraCommand.high),
+        ],
+      ),
+      const SizedBox(height: 4),
+      if (_android)
+        FilterChip(
+          label: const Text('Follow phone rotation'),
+          selected: _followDisplay,
+          onSelected: (follow) => setState(() {
+            final turns = _turns;
+            _followDisplay = follow;
+            _mountTurns = (turns + (follow ? _displayTurns : 0)) % 4;
+          }),
+        ),
+      if (_turns != 0) Text('Image rotation: ${_turns * 90}°'),
+      Wrap(
+        spacing: 8,
+        children: [
+          TextButton(
+            onPressed: () => _openTray(ViewerTray.diagnostics),
+            child: const Text('Diagnostics'),
+          ),
+          TextButton(
+            onPressed: _error == null && _frame?.stuck != true
+                ? () => setState(() {
+                    _tray = null;
+                    _clean = true;
+                  })
+                : null,
+            child: const Text('Clean view'),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _diagnostics() => ValueListenableBuilder<CameraSnapshot?>(
+    valueListenable: _snapshots,
+    builder: (context, snapshot, _) {
+      final stats = snapshot?.stats;
+      if (stats == null) return const Text('No stream diagnostics yet.');
+      final frame = _frame;
+      final fps = _previewFrames < 2 || _previewClock.elapsedMicroseconds == 0
+          ? 0.0
+          : (_previewFrames - 1) * 1000000 / _previewClock.elapsedMicroseconds;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${stats.frames} frames in ${stats.seconds.toStringAsFixed(2)} s',
+          ),
+          Text(
+            'Camera ${stats.cameraFps.toStringAsFixed(1)} FPS · Preview ${fps.toStringAsFixed(1)} FPS',
+          ),
+          Text(
+            'Longest gap ${stats.maxGap.toStringAsFixed(3)} s · Preview skips ${stats.uiDroppedFrames}',
+          ),
+          Text(
+            'Parser drops ${stats.streamDroppedBytes} (initial ${stats.initialDroppedBytes})',
+          ),
+          Text(
+            'Bad end markers ${stats.streamBadEndMarkers} (initial ${stats.initialBadEndMarkers})',
+          ),
+          if (stats.sinceLastFrame case final gap?)
+            Text('Since last frame ${gap.toStringAsFixed(3)} s'),
+          if (frame != null) ...[
+            Text('Frame Y16: ${frame.minY16} to ${frame.maxY16}'),
+            Text(
+              'Display Y16: ${frame.displayWindow.low.toStringAsFixed(1)} to ${frame.displayWindow.high.toStringAsFixed(1)}',
+            ),
+            Text('Reported range: ${frame.reportedRange ?? 'Unavailable'}'),
+          ],
+        ],
+      );
+    },
+  );
 
   Widget _control(String label, CameraCommand command) => OutlinedButton(
     onPressed: _streaming ? () => unawaited(_send(command)) : null,

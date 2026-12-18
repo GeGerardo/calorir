@@ -53,24 +53,35 @@ flutter build windows --no-pub
 Close other apps using the camera and click **Connect**. If the camera is
 unplugged during capture, plug it back in and click **Reconnect**.
 
-### Desktop viewer controls
+### Viewer controls
 
 | Control | Shortcut | What it does |
 | --- | --- | --- |
 | Connect / Disconnect / Reconnect | — | Start or stop capture, or reconnect after an error |
 | Shutter | `S` | Trigger the mechanical shutter |
-| NUC | `N` | Trigger non-uniformity correction |
-| Low / High | `L` / `H` | Switch measurement range |
-| Palette | `C` | Cycle Inferno, Hot, Jet, Turbo, White-Hot, and Black-Hot |
-| Minimum contrast span | `M` | Toggle the 64-count display contrast floor |
+| Camera controls → NUC | `N` | Trigger non-uniformity correction |
+| Camera controls → Low / High | `L` / `H` | Switch measurement range |
+| Palette | `C` | Choose Inferno, White-Hot, Black-Hot, Hot, Turbo, or Jet; the picker shows each colour ramp |
+| Contrast | `G` / `K` / `M` | Switch between full-frame and visible-crop auto contrast, lock/unlock the display window, or toggle the 64-count floor |
+| Rotate 90° | `R` | Rotate the preview clockwise without changing the phone's orientation |
+| Zoom | `=` / `-` / `0` | Zoom in, out, or reset to 1×; scroll or pinch to zoom around a point, and drag to pan |
+| Markers | `X` | Show the center sample or the highest and lowest samples in the visible crop |
+| Diagnostics | `I` | Open stream stats and frame information |
+| Clean View | `V` | Hide the controls; tap the viewfinder or use **Show controls** to restore them |
 
 Shortcuts apply while streaming with the viewer focused. Holding a shutter,
 NUC, or range key sends one command per press. After a range change, wait for
 the `[SHUTTER]` badge to clear and the reported range to update before switching
 again.
 
-The preview stretches the 1st–99th percentile of each image. The contrast floor
-limits noise amplification in near-uniform scenes and affects only the display.
+The default preview uses Inferno and stretches the full frame's 1st–99th
+percentile. **Visible crop** recalculates the stretch from the area in view;
+**Lock contrast** keeps the current display bounds fixed as you pan. **Re-level**
+samples new bounds. A shutter, NUC, range change, or new connection releases the
+lock. The contrast floor limits noise amplification in near-uniform scenes and
+affects only the display. Markers show signed Y16 counts from individual pixels;
+extreme pixels can fall outside the display stretch. The scale labels the display
+window; diagnostics also show the full frame's minimum and maximum.
 On the ES2, `[SHUTTER]` indicates a reported transition; the viewer holds the
 last normal frame if one is available. If the status persists for five seconds,
 the viewer shows incoming frames and marks the status `[STUCK]`. Diagnostics
@@ -177,6 +188,13 @@ debugging port shown on the main **Wireless debugging** page. On the phone, tap
 **Connect** and grant USB permission if prompted. Disconnecting or sending the
 app into the background stops capture; tap **Connect** again to resume. After
 unplugging during capture, reinsert the camera and tap **Reconnect**.
+
+Android hides the system bars while streaming; swipe from a system edge to
+reveal them. With the camera plugged directly into the phone, use **Rotate 90°**
+to make a known upright target match the display. **Follow phone rotation** is
+enabled by default so the view tracks changes in display orientation. Turn it
+off under **Camera controls** if the camera is mounted independently, such as
+on a USB-C extension cable.
 
 ### Linux (udev permissions)
 
