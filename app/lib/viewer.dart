@@ -107,7 +107,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
   void dispose() {
     _lifecycle.dispose();
     _timer?.cancel();
-    _cropTimer?.cancel();
+    _cancelCropUpdate();
     unawaited(_displaySubscription?.cancel());
     _updateBars(forceVisible: true);
     _preview.value?.image.dispose();
@@ -181,6 +181,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
       }
       _snapshots.value = null;
       _replacePreview(null);
+      _cancelCropUpdate();
       _sentOptions = PreviewOptions(palette: _palette, minSpan: _minSpan);
       _locked = null;
       _releveling = false;
@@ -234,6 +235,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
     final id = _session;
     if (id == null) return;
     _timer?.cancel();
+    _cancelCropUpdate();
     var stopped = false;
     try {
       await widget.backend.disconnect(id);
@@ -257,6 +259,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
             _startPolling();
           }
         });
+        if (!stopped) _requestOptions();
         _updateBars();
       }
     }
@@ -337,6 +340,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
           _session = null;
           _error = snapshot.error;
           _timer?.cancel();
+          _cancelCropUpdate();
           _previewClock.stop();
           _clean = false;
           _tray = null;
@@ -350,6 +354,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
     } catch (error) {
       if (mounted && _session == id && _disconnecting == null) {
         _timer?.cancel();
+        _cancelCropUpdate();
         _previewClock.stop();
         setState(() {
           _session = null;
@@ -384,8 +389,13 @@ class _ThermalViewerState extends State<ThermalViewer> {
     _requestOptions();
   }
 
-  void _requestOptions() {
+  void _cancelCropUpdate() {
     _cropTimer?.cancel();
+    _cropTimer = null;
+  }
+
+  void _requestOptions() {
+    _cancelCropUpdate();
     _optionsDirty = true;
     if (!_sendingOptions) unawaited(_flushOptions());
   }
@@ -479,7 +489,10 @@ class _ThermalViewerState extends State<ThermalViewer> {
             _zoom,
             _focus,
           );
-    if (!_cropAuto || _locked != null || _geometry?.crop == before?.crop) {
+    if (!_streaming ||
+        !_cropAuto ||
+        _locked != null ||
+        _geometry?.crop == before?.crop) {
       return;
     }
     _cropTimer ??= Timer(const Duration(milliseconds: 50), () {
@@ -547,18 +560,32 @@ class _ThermalViewerState extends State<ThermalViewer> {
           includeRepeats: false,
         ): () =>
             unawaited(_send(CameraCommand.high)),
-        const SingleActivator(LogicalKeyboardKey.keyC): _cyclePalette,
-        const SingleActivator(LogicalKeyboardKey.keyM): () =>
-            _changeContrast(() {
-              if (_locked == null) _minSpan = !_minSpan;
-            }),
-        const SingleActivator(LogicalKeyboardKey.keyR): () {
+        const SingleActivator(LogicalKeyboardKey.keyC, includeRepeats: false):
+            _cyclePalette,
+        const SingleActivator(
+          LogicalKeyboardKey.keyM,
+          includeRepeats: false,
+        ): () => _changeContrast(() {
+          if (_locked == null) _minSpan = !_minSpan;
+        }),
+        const SingleActivator(
+          LogicalKeyboardKey.keyR,
+          includeRepeats: false,
+        ): () {
           if (_streaming) _rotate();
         },
-        const SingleActivator(LogicalKeyboardKey.keyK): _toggleLock,
-        const SingleActivator(LogicalKeyboardKey.keyG): () =>
-            _changeContrast(() => _cropAuto = !_cropAuto),
-        const SingleActivator(LogicalKeyboardKey.keyX): () {
+        const SingleActivator(LogicalKeyboardKey.keyK, includeRepeats: false):
+            _toggleLock,
+        const SingleActivator(
+          LogicalKeyboardKey.keyG,
+          includeRepeats: false,
+        ): () {
+          if (_locked == null) _changeContrast(() => _cropAuto = !_cropAuto);
+        },
+        const SingleActivator(
+          LogicalKeyboardKey.keyX,
+          includeRepeats: false,
+        ): () {
           if (_streaming) {
             setState(
               () => _markers = _markers.isEmpty
@@ -569,9 +596,15 @@ class _ThermalViewerState extends State<ThermalViewer> {
             );
           }
         },
-        const SingleActivator(LogicalKeyboardKey.keyI): () =>
+        const SingleActivator(
+          LogicalKeyboardKey.keyI,
+          includeRepeats: false,
+        ): () =>
             _openTray(ViewerTray.diagnostics),
-        const SingleActivator(LogicalKeyboardKey.keyV): () {
+        const SingleActivator(
+          LogicalKeyboardKey.keyV,
+          includeRepeats: false,
+        ): () {
           if (_streaming) _toggleClean();
         },
         for (final key in [
@@ -593,7 +626,10 @@ class _ThermalViewerState extends State<ThermalViewer> {
               _changeView(_zoom / 1.5, _geometry?.focus ?? _focus);
             }
           },
-        const SingleActivator(LogicalKeyboardKey.digit0): () {
+        const SingleActivator(
+          LogicalKeyboardKey.digit0,
+          includeRepeats: false,
+        ): () {
           if (_streaming) _changeView(1, sensorCenter);
         },
       },

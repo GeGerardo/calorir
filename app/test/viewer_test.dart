@@ -469,6 +469,61 @@ void main() {
   );
 
   testWidgets(
+    'crop updates resume after an immediate palette change cancels a timer',
+    (tester) async {
+      final camera = FakeCamera();
+      await tester.pumpWidget(Mobir3App(backend: camera));
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      await deliverFrame(tester, camera, outdoorFrame());
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+      await tester.pump();
+      expect(camera.options, hasLength(1));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.pump();
+      final firstCrop = camera.options.last.crop;
+      expect(camera.options, hasLength(2));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(camera.options, hasLength(3));
+      expect(camera.options.last.crop, isNot(firstCrop));
+      expect(
+        camera.options.last.crop,
+        tester.widget<ThermalCanvas>(find.byType(ThermalCanvas)).geometry.crop,
+      );
+    },
+  );
+
+  testWidgets(
+    'held contrast lock toggles once and crop scope cannot change while locked',
+    (tester) async {
+      final camera = FakeCamera();
+      await tester.pumpWidget(Mobir3App(backend: camera));
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      await deliverFrame(tester, camera, outdoorFrame());
+      const key = LogicalKeyboardKey.keyK;
+      await tester.sendKeyDownEvent(key);
+      await tester.sendKeyRepeatEvent(key);
+      await tester.sendKeyUpEvent(key);
+      await tester.pump();
+      expect(camera.options.single.locked, isNotNull);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+      expect(camera.options, hasLength(2));
+      expect(camera.options.last.locked, isNull);
+      expect(camera.options.last.crop, isNull);
+    },
+  );
+
+  testWidgets(
     'Android follows both landscape turns and supports fixed mounts',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;

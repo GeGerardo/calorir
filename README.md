@@ -69,10 +69,9 @@ unplugged during capture, plug it back in and click **Reconnect**.
 | Diagnostics | `I` | Open stream stats and frame information |
 | Clean View | `V` | Hide the controls; tap the viewfinder or use **Show controls** to restore them |
 
-Shortcuts apply while streaming with the viewer focused. Holding a shutter,
-NUC, or range key sends one command per press. After a range change, wait for
-the `[SHUTTER]` badge to clear and the reported range to update before switching
-again.
+Shortcuts apply while streaming with the viewer focused. Only zoom in and out
+repeat when held. After a range change, wait for the `[SHUTTER]` badge to clear
+and the reported range to update before switching again.
 
 The default preview uses Inferno and stretches the full frame's 1st–99th
 percentile. **Visible crop** recalculates the stretch from the area in view;
