@@ -106,14 +106,18 @@ each clip. Stop recording to save to `Movies/MobIR3`; Android 7–9 uses the
 app's external `Movies/MobIR3` instead. Disconnecting, unplugging the camera,
 or sending the app to the background also stops and saves. If encoding falls
 behind, the viewer skips recording frames to keep the preview responsive and
-reports the count when saving. Force-stopping the app or losing power can
-interrupt saving. Desktop recording is deferred.
+reports how many frames delivered to the preview were skipped by the recording
+path. Diagnostics counts frames skipped before the preview separately.
+Force-stopping the app or losing power can interrupt saving. Desktop recording
+is deferred.
 
 On the Galaxy S10+ with the ES2, the viewer saved a matching PNG/Y16 pair
 and playable H.264 clips after Stop, Home, and a physical camera unplug.
 One 107-second portrait clip decoded at 29.99 FPS. With 1.5× zoom,
 visible-crop contrast, and all three markers enabled, a separate 32-second
 sample sustained 30.0 camera and preview FPS with no preview skips.
+The Windows capture path and Android 7–9 storage fallback still need live
+hardware verification.
 
 ## Python Library and Research Toolkit
 

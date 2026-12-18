@@ -60,7 +60,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
   CameraSnapshot? get _snapshot => _snapshots.value;
   PreviewFrame? get _frame => _preview.value?.frame;
   String? _error;
-  String? _captureNotice;
+  ({String message, String? summary})? _captureNotice;
   Timer? _captureNoticeTimer;
   bool _showLiveCaptureNotice = false;
   bool _savingPhoto = false;
@@ -212,6 +212,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
       final saved = await store.savePhoto(png, raw);
       _showCaptureNotice(
         'Saved ${saved.name} to ${saved.location}. PNG uses the displayed palette and contrast.',
+        summary: 'Photo saved',
       );
     } catch (error) {
       _showCaptureNotice(
@@ -224,11 +225,15 @@ class _ThermalViewerState extends State<ThermalViewer> {
     }
   }
 
-  void _showCaptureNotice(String message, {bool failed = false}) {
+  void _showCaptureNotice(
+    String message, {
+    String? summary,
+    bool failed = false,
+  }) {
     if (!mounted) return;
     _captureNoticeTimer?.cancel();
     setState(() {
-      _captureNotice = message;
+      _captureNotice = (message: message, summary: summary);
       _showLiveCaptureNotice = true;
       if (failed) {
         _clean = false;
@@ -236,7 +241,12 @@ class _ThermalViewerState extends State<ThermalViewer> {
       }
     });
     _captureNoticeTimer = Timer(const Duration(seconds: 6), () {
-      setState(() => _showLiveCaptureNotice = false);
+      setState(() {
+        _showLiveCaptureNotice = false;
+        // Keep results delivered during a disconnect or backgrounding until
+        // the user can see them on the connection card.
+        if (_streaming) _captureNotice = null;
+      });
     });
   }
 
@@ -324,6 +334,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
       result.error == null
           ? 'Saved ${result.id}.mp4 to ${result.location}$skipped'
           : 'Video save failed: ${result.error}',
+      summary: 'Video saved',
       failed: result.error != null,
     );
   }
@@ -335,6 +346,9 @@ class _ThermalViewerState extends State<ThermalViewer> {
     final connecting = _connect();
     setState(() {
       _connecting = connecting;
+      _captureNoticeTimer?.cancel();
+      _captureNotice = null;
+      _showLiveCaptureNotice = false;
     });
   }
 
@@ -915,7 +929,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
                 ],
                 if (_captureNotice case final notice?) ...[
                   const SizedBox(height: 8),
-                  _captureMessage(notice),
+                  _captureMessage(notice.message),
                 ],
               ],
             ),
@@ -941,6 +955,8 @@ class _ThermalViewerState extends State<ThermalViewer> {
     final labeledDock = !wide && size.width >= 312;
     String? caption(String text) => labeledDock ? text : null;
     final dockOffset = labeledDock ? 62.0 : 54.0;
+    final notice = _showLiveCaptureNotice ? _captureNotice : null;
+    final trayNotice = _tray == null ? null : notice?.summary;
     final tools = [
       _trayAction(
         ViewerTray.palette,
@@ -995,17 +1011,22 @@ class _ThermalViewerState extends State<ThermalViewer> {
                         Icon(Icons.circle, size: 8, color: primary),
                         const SizedBox(width: 8),
                         Flexible(
-                          child: Text(
-                            frame == null
-                                ? ['Streaming', ?_snapshot?.model].join(' | ')
-                                : [
-                                    'Live',
-                                    ?frame.reportedRange,
-                                    ?_snapshot?.model,
-                                  ].join(' · '),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          child: trayNotice != null
+                              ? _captureMessage(trayNotice)
+                              : Text(
+                                  frame == null
+                                      ? [
+                                          'Streaming',
+                                          ?_snapshot?.model,
+                                        ].join(' | ')
+                                      : [
+                                          'Live',
+                                          ?frame.reportedRange,
+                                          ?_snapshot?.model,
+                                        ].join(' · '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                         ),
                         if (_locked != null && _frame?.contrastLocked == true)
                           ViewfinderAction(
@@ -1050,8 +1071,14 @@ class _ThermalViewerState extends State<ThermalViewer> {
                       ),
                     ),
                   ),
-                if (!_clean && _tray == null && _showLiveCaptureNotice)
-                  ViewfinderPanel(child: _captureMessage(_captureNotice!)),
+                if (notice != null && _tray == null)
+                  ViewfinderPanel(
+                    child: _captureMessage(
+                      _clean
+                          ? notice.summary ?? notice.message
+                          : notice.message,
+                    ),
+                  ),
                 if (_video case final run?
                     when run.clock.isRunning && !run.stopping)
                   ViewfinderPanel(child: RecordingTimer(elapsed: run.clock)),

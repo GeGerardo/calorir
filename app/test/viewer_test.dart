@@ -204,7 +204,66 @@ void main() {
     });
     expect(find.text('USB disconnected'), findsOneWidget);
     expect(find.textContaining('Saved test.png + .npy'), findsOneWidget);
+    await tester.tap(find.text('Reconnect'));
+    await tester.pump();
+    expect(find.textContaining('Saved test.png + .npy'), findsNothing);
   });
+
+  for (final mode in ['tray', 'clean', 'failure']) {
+    testWidgets('reports the photo result in $mode mode', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final camera = FakeCamera();
+      final store = FakeCaptureStore();
+      await tester.pumpWidget(Mobir3App(backend: camera, captureStore: store));
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      final frame = outdoorFrame();
+      frame.y16.last = -42;
+      await deliverFrame(tester, camera, frame);
+      if (mode == 'clean') {
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      } else {
+        await tester.tap(find.byTooltip('Palette'));
+      }
+      await tester.pump();
+      await tester.runAsync(() async {
+        if (mode == 'clean') {
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+        } else {
+          await tester.tap(find.byTooltip('Save photo'));
+        }
+        final clock = Stopwatch()..start();
+        while (store.photos == 0 &&
+            clock.elapsed < const Duration(seconds: 2)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(store.photos, 1);
+        if (mode == 'failure') {
+          store.pending.completeError(
+            PlatformException(code: 'full', message: 'Disk full'),
+          );
+        } else {
+          store.pending.complete((
+            name: 'test.png + .npy',
+            location: 'Pictures',
+          ));
+        }
+        await tester.pump();
+      });
+      if (mode == 'failure') {
+        expect(find.text('Photo save failed: Disk full'), findsOneWidget);
+        expect(find.byTooltip('Close panel'), findsNothing);
+        expect(find.byTooltip('Save photo'), findsOneWidget);
+      } else {
+        expect(find.text('Photo saved'), findsOneWidget);
+        expect(
+          find.byTooltip(mode == 'clean' ? 'Show controls' : 'Close panel'),
+          findsOneWidget,
+        );
+      }
+    });
+  }
 
   testWidgets(
     'stops an Android session when backgrounded during connect or streaming',

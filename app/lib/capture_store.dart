@@ -38,10 +38,11 @@ class AndroidCaptureStore implements CaptureStore {
 }
 
 class WindowsCaptureStore implements CaptureStore {
-  const WindowsCaptureStore({this.directory});
+  const WindowsCaptureStore({this.directory, this.createStem = captureStem});
 
   static const _paths = MethodChannel('mobir3_usb/desktop_paths');
   final Directory? directory;
+  final String Function() createStem;
 
   @override
   Future<CaptureNotice> savePhoto(Uint8List png, Uint8List npy) async {
@@ -51,7 +52,7 @@ class WindowsCaptureStore implements CaptureStore {
           '${(await _paths.invokeMethod<String>('pictures'))!}\\MobIR3',
         );
     await folder.create(recursive: true);
-    final stem = captureStem();
+    final stem = createStem();
     final staging = await folder.createTemp('.mobir3-');
     final raw = File('${staging.path}/$stem.npy');
     final rendered = File('${staging.path}/$stem.png');

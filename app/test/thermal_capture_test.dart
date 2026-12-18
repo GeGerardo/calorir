@@ -65,4 +65,24 @@ void main() {
     expect(await File('${directory.path}/$stem.png').readAsBytes(), png);
     expect(await File('${directory.path}/$stem.npy').readAsBytes(), npy);
   });
+
+  test(
+    'Windows store rolls back the raw file if the PNG cannot be published',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('mobir3-test-');
+      addTearDown(() => folder.delete(recursive: true));
+      const stem = 'mobir3_test';
+      final blocked = await Directory('${folder.path}/$stem.png').create();
+      final store = WindowsCaptureStore(
+        directory: folder,
+        createStem: () => stem,
+      );
+      await expectLater(
+        store.savePhoto(Uint8List(1), Uint8List(1)),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await blocked.exists(), isTrue);
+      expect(await folder.list().length, 1);
+    },
+  );
 }
