@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobir3_viewer/camera_backend.dart';
+import 'package:mobir3_viewer/capture_store.dart';
 import 'package:mobir3_viewer/main.dart';
 import 'package:mobir3_viewer/src/rust/api/camera.dart';
 import 'package:mobir3_viewer/thermal_canvas.dart';
@@ -78,6 +79,19 @@ class FakeCamera implements CameraBackend {
 
   @override
   Future<Uint8List> paletteLut(Palette palette) async => Uint8List(1024);
+}
+
+class FakeCaptureStore implements CaptureStore {
+  final pending = Completer<CaptureNotice>();
+  int photos = 0;
+
+  @override
+  Future<CaptureNotice> savePhoto(Uint8List png, Uint8List npy) {
+    photos++;
+    expect(png.sublist(0, 4), [137, 80, 78, 71]);
+    expect(npy.sublist(npy.length - 2), [214, 255]); // -42, little-endian
+    return pending.future;
+  }
 }
 
 PreviewFrame outdoorFrame({
@@ -155,6 +169,41 @@ void main() {
     await tester.pump();
     expect(find.text('USB permission denied'), findsOneWidget);
     expect(find.text('Reconnect'), findsOneWidget);
+  });
+
+  testWidgets('saves a photo once and reports its result after unplug', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final camera = FakeCamera();
+    final store = FakeCaptureStore();
+    await tester.pumpWidget(Mobir3App(backend: camera, captureStore: store));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    final frame = outdoorFrame();
+    frame.y16.last = -42;
+    await deliverFrame(tester, camera, frame);
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Save photo'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+      final clock = Stopwatch()..start();
+      while (store.photos == 0 && clock.elapsed < const Duration(seconds: 2)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(store.photos, 1);
+    camera.phase = CameraPhase.disconnected;
+    camera.error = 'USB disconnected';
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.runAsync(() async {
+      store.pending.complete((name: 'test.png + .npy', location: 'Pictures'));
+      await store.pending.future;
+      await tester.pump();
+    });
+    expect(find.text('USB disconnected'), findsOneWidget);
+    expect(find.textContaining('Saved test.png + .npy'), findsOneWidget);
   });
 
   testWidgets(

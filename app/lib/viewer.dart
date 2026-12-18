@@ -7,8 +7,10 @@ import 'package:flutter/services.dart';
 
 import 'android_viewfinder.dart';
 import 'camera_backend.dart';
+import 'capture_store.dart';
 import 'src/rust/api/camera.dart';
 import 'thermal_canvas.dart';
+import 'thermal_capture.dart';
 import 'thermal_markers.dart';
 import 'viewer_geometry.dart';
 import 'viewfinder_controls.dart';
@@ -20,9 +22,10 @@ String _errorMessage(Object error) => switch (error) {
 };
 
 class ThermalViewer extends StatefulWidget {
-  const ThermalViewer({super.key, required this.backend});
+  const ThermalViewer({super.key, required this.backend, this.captureStore});
 
   final CameraBackend backend;
+  final CaptureStore? captureStore;
 
   @override
   State<ThermalViewer> createState() => _ThermalViewerState();
@@ -40,6 +43,10 @@ class _ThermalViewerState extends State<ThermalViewer> {
   CameraSnapshot? get _snapshot => _snapshots.value;
   PreviewFrame? get _frame => _preview.value?.frame;
   String? _error;
+  String? _captureNotice;
+  Timer? _captureNoticeTimer;
+  bool _showLiveCaptureNotice = false;
+  bool _savingPhoto = false;
   Palette _palette = Palette.inferno;
   final _luts = <Palette, List<Color>>{};
   bool _minSpan = true;
@@ -108,6 +115,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
   void dispose() {
     _lifecycle.dispose();
     _timer?.cancel();
+    _captureNoticeTimer?.cancel();
     _cancelCropUpdate();
     unawaited(_displaySubscription?.cancel());
     _updateBars(forceVisible: true);
@@ -160,6 +168,46 @@ class _ThermalViewerState extends State<ThermalViewer> {
     // RawImage gives its RenderImage a cloned handle before painting.
     old?.image.dispose();
   }
+
+  Future<void> _takePhoto() async {
+    final store = widget.captureStore;
+    final preview = _preview.value;
+    if (!_streaming || store == null || preview == null || _savingPhoto) return;
+    final image = preview.image.clone();
+    final turns = _turns;
+    final frame = preview.frame;
+    setState(() => _savingPhoto = true);
+    try {
+      final png = await encodeThermalPng(image, turns);
+      final raw = encodeY16Npy(frame.y16, frame.width, frame.height);
+      final saved = await store.savePhoto(png, raw);
+      _showCaptureNotice(
+        'Saved ${saved.name} to ${saved.location}. PNG uses the displayed palette and contrast.',
+      );
+    } catch (error) {
+      _showCaptureNotice('Photo save failed: ${_errorMessage(error)}');
+    } finally {
+      image.dispose();
+      if (mounted) setState(() => _savingPhoto = false);
+    }
+  }
+
+  void _showCaptureNotice(String message) {
+    if (!mounted) return;
+    _captureNoticeTimer?.cancel();
+    setState(() {
+      _captureNotice = message;
+      _showLiveCaptureNotice = true;
+    });
+    _captureNoticeTimer = Timer(const Duration(seconds: 6), () {
+      setState(() => _showLiveCaptureNotice = false);
+    });
+  }
+
+  Widget _captureMessage(String message) => Semantics(
+    liveRegion: true,
+    child: Text(message, textAlign: TextAlign.center),
+  );
 
   void _startConnect() {
     if (_connecting != null || _disconnecting != null || _session != null) {
@@ -541,6 +589,12 @@ class _ThermalViewerState extends State<ThermalViewer> {
     };
     return CallbackShortcuts(
       bindings: {
+        if (widget.captureStore != null)
+          const SingleActivator(
+            LogicalKeyboardKey.keyP,
+            includeRepeats: false,
+          ): () =>
+              unawaited(_takePhoto()),
         const SingleActivator(
           LogicalKeyboardKey.keyS,
           includeRepeats: false,
@@ -736,6 +790,10 @@ class _ThermalViewerState extends State<ThermalViewer> {
                   ),
                   if (_tray == ViewerTray.diagnostics) _diagnostics(),
                 ],
+                if (_captureNotice case final notice?) ...[
+                  const SizedBox(height: 8),
+                  _captureMessage(notice),
+                ],
               ],
             ),
           ),
@@ -869,6 +927,8 @@ class _ThermalViewerState extends State<ThermalViewer> {
                       ),
                     ),
                   ),
+                if (!_clean && _tray == null && _showLiveCaptureNotice)
+                  ViewfinderPanel(child: _captureMessage(_captureNotice!)),
               ],
             ),
           ),
@@ -928,7 +988,27 @@ class _ThermalViewerState extends State<ThermalViewer> {
               bottom: wide ? 0 : dockOffset,
               left: wide ? 60 : 0,
               right: wide ? 60 : 0,
-              child: Center(child: _zoomControls()),
+              child: Center(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  children: [
+                    _zoomControls(),
+                    if (widget.captureStore != null)
+                      ViewfinderPanel(
+                        padding: EdgeInsets.zero,
+                        child: ViewfinderAction(
+                          icon: Icons.photo_camera_outlined,
+                          label: _savingPhoto ? 'Saving photo' : 'Save photo',
+                          onPressed: _savingPhoto
+                              ? null
+                              : () => unawaited(_takePhoto()),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ],
           if (_tray != null)

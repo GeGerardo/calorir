@@ -59,6 +59,7 @@ unplugged during capture, plug it back in and click **Reconnect**.
 | --- | --- | --- |
 | Connect / Disconnect / Reconnect | — | Start or stop capture, or reconnect after an error |
 | Shutter | `S` | Trigger the mechanical shutter |
+| Save photo | `P` | Save a rendered PNG and its matching raw Y16 frame on Android and Windows |
 | Camera controls → NUC | `N` | Trigger non-uniformity correction |
 | Camera controls → Low / High | `L` / `H` | Switch measurement range |
 | Palette | `C` | Choose Inferno, White-Hot, Black-Hot, Hot, Turbo, or Jet; the picker shows each colour ramp and a suggested use |
@@ -88,6 +89,15 @@ last normal frame if one is available. If the status persists for five seconds,
 the viewer shows incoming frames and marks the status `[STUCK]`. Diagnostics
 include the reported range, signed Y16 min/max, camera and preview FPS, longest
 frame gap, preview skips, and parser resynchronization counters.
+
+**Save photo** captures the displayed frame with its palette and contrast and
+the current image rotation. The PNG shows the full thermal image at 3× scale
+without zoom or overlays. The matching `.npy` file stores full-resolution,
+unrotated signed 16-bit counts in sensor row order; load it with `numpy.load()`.
+Windows saves both files in `Pictures/MobIR3`. On Android 10 and later, the PNG
+appears in the gallery under `Pictures/MobIR3` and the raw file is in
+`Download/MobIR3`. On Android 7–9, both files go to the app's external
+`Pictures/MobIR3` directory, outside the gallery, and are removed on uninstall.
 
 ## Python Library and Research Toolkit
 

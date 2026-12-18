@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var usbHost: Mobir3UsbHost? = null
+    private var captureHost: Mobir3CaptureHost? = null
     private var rotationEvents: EventChannel? = null
     private var viewfinder: MethodChannel? = null
     private var rotationSink: EventChannel.EventSink? = null
@@ -33,6 +34,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         usbHost = Mobir3UsbHost(this, messenger)
+        captureHost = Mobir3CaptureHost(applicationContext, messenger)
         rotationEvents = EventChannel(messenger, "mobir3_usb/display_rotation").also { channel ->
             channel.setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
@@ -87,6 +89,8 @@ class MainActivity : FlutterActivity() {
         setViewfinderImmersive(false)
         usbHost?.dispose()
         usbHost = null
+        captureHost?.dispose()
+        captureHost = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }
