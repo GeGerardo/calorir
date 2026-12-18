@@ -9,6 +9,59 @@ import 'package:mobir3_viewer/viewer_geometry.dart';
 void main() {
   const sensor = Size(256, 192);
 
+  test('marker ticks hold readings, stabilize near ties, and reset', () {
+    final tracker = ThermalMarkerTracker();
+    final view = ViewportGeometry(
+      const Size(4, 1),
+      const Size(4, 1),
+      0,
+      1,
+      sensorCenter,
+    );
+    const high = ThermalMarker.high;
+    PixelReading? sample(
+      int ms,
+      List<int> values, {
+      int flags = 0,
+      String range = 'Low',
+      ViewportGeometry? geometry,
+    }) => tracker.update(
+      PreviewFrame(
+        width: 4,
+        height: 1,
+        rgba: Uint8List(0),
+        y16: Int16List.fromList(values),
+        displayWindow: const DisplayWindow(low: -32, high: 32),
+        palette: Palette.gray,
+        contrastLocked: false,
+        minY16: -50,
+        maxY16: 0,
+        stuck: false,
+        telemetryAvailable: true,
+        shutterFlags: flags,
+        reportedRange: range,
+      ),
+      geometry ?? view,
+      {high},
+      Duration(milliseconds: ms),
+    )[high];
+    expect(sample(0, [-2, -4, -50, -50]), (x: 0, y: 0, value: -2));
+    expect(sample(249, [-4, -1, -50, -50]), (x: 0, y: 0, value: -2));
+    expect(sample(250, [-4, -1, -50, -50]), (x: 0, y: 0, value: -4));
+    expect(sample(500, [-5, -1, -50, -50])?.x, 1);
+    expect(sample(501, [-1, -2, -50, -50], flags: 1)?.x, 0);
+    expect(sample(502, [-2, -1, -50, -50])?.x, 1);
+    expect(sample(503, [-1, -2, -50, -50], range: 'High')?.x, 0);
+    final crop = ViewportGeometry(
+      view.viewport,
+      view.sensor,
+      0,
+      2,
+      const Offset(.75, .5),
+    );
+    expect(sample(504, [-1, -2, -4, -3], range: 'High', geometry: crop)?.x, 3);
+  });
+
   test('all four turns project and recover a non-square cropped frame', () {
     const viewport = Size(800, 360);
     for (var turns = 0; turns < 4; turns++) {

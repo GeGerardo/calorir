@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'src/rust/api/camera.dart';
@@ -11,8 +12,9 @@ Map<ThermalMarker, PixelReading> cropReadings(
   PreviewFrame frame,
   SensorCrop crop,
   Set<ThermalMarker> enabled,
-  Offset center,
-) {
+  Offset center, {
+  Map<ThermalMarker, PixelReading> previous = const {},
+}) {
   if (enabled.isEmpty || frame.y16.length != frame.width * frame.height) {
     return {};
   }
@@ -39,30 +41,87 @@ Map<ThermalMarker, PixelReading> cropReadings(
       }
     }
   }
+  PixelReading stabilize(ThermalMarker marker, PixelReading candidate) {
+    final old = previous[marker];
+    if (old == null ||
+        old.x < crop.left ||
+        old.x >= crop.right ||
+        old.y < crop.top ||
+        old.y >= crop.bottom) {
+      return candidate;
+    }
+    final current = read(old.x, old.y);
+    // Keep the old location only while it is within sensor noise of the best.
+    return (current.value - candidate.value).abs() < 4 ? current : candidate;
+  }
+
   return {
     if (enabled.contains(ThermalMarker.center)) ThermalMarker.center: middle,
-    if (enabled.contains(ThermalMarker.high)) ThermalMarker.high: high,
-    if (enabled.contains(ThermalMarker.low)) ThermalMarker.low: low,
+    if (enabled.contains(ThermalMarker.high))
+      ThermalMarker.high: stabilize(ThermalMarker.high, high),
+    if (enabled.contains(ThermalMarker.low))
+      ThermalMarker.low: stabilize(ThermalMarker.low, low),
   };
 }
 
-class ThermalMarkerPainter extends CustomPainter {
-  ThermalMarkerPainter(this.frame, this.geometry, this.enabled);
+class ThermalMarkerTracker {
+  Duration? _sampledAt;
+  ({Rect image, Size viewport, Size sensor, int turns})? _view;
+  Set<ThermalMarker> _enabled = const {};
+  ({String? range, int flags, bool stuck})? _status;
+  Map<ThermalMarker, PixelReading> _readings = const {};
 
-  final PreviewFrame frame;
+  Map<ThermalMarker, PixelReading> update(
+    PreviewFrame frame,
+    ViewportGeometry geometry,
+    Set<ThermalMarker> enabled,
+    Duration now,
+  ) {
+    final view = (
+      image: geometry.image,
+      viewport: geometry.viewport,
+      sensor: geometry.sensor,
+      turns: geometry.turns,
+    );
+    final status = (
+      range: frame.reportedRange,
+      flags: frame.shutterFlags ?? 0,
+      stuck: frame.stuck,
+    );
+    final reset = _status != status || _view?.sensor != view.sensor;
+    final sampledAt = _sampledAt;
+    if (sampledAt != null &&
+        !reset &&
+        _view == view &&
+        setEquals(_enabled, enabled) &&
+        now - sampledAt < const Duration(milliseconds: 250)) {
+      return _readings;
+    }
+    _sampledAt = now;
+    _status = status;
+    _view = view;
+    _enabled = enabled;
+    return _readings = cropReadings(
+      frame,
+      geometry.crop,
+      enabled,
+      geometry.focus,
+      previous: reset || status.flags != 0 ? const {} : _readings,
+    );
+  }
+}
+
+class ThermalMarkerPainter extends CustomPainter {
+  ThermalMarkerPainter(this.geometry, this.readings);
+
   final ViewportGeometry geometry;
-  final Set<ThermalMarker> enabled;
+  final Map<ThermalMarker, PixelReading> readings;
 
   @override
   void paint(Canvas canvas, Size size) {
     final visible = geometry.visible;
     final used = <Rect>[];
-    for (final entry in cropReadings(
-      frame,
-      geometry.crop,
-      enabled,
-      geometry.focus,
-    ).entries) {
+    for (final entry in readings.entries) {
       final (label, color) = switch (entry.key) {
         ThermalMarker.center => ('CTR', const Color(0xffffffff)),
         ThermalMarker.high => ('MAX', const Color(0xffffae7c)),
@@ -71,8 +130,8 @@ class ThermalMarkerPainter extends CustomPainter {
       final reading = entry.value;
       final projected = geometry.project(
         Offset(
-          (reading.x + 0.5) / frame.width,
-          (reading.y + 0.5) / frame.height,
+          (reading.x + 0.5) / geometry.sensor.width,
+          (reading.y + 0.5) / geometry.sensor.height,
         ),
       );
       final point = Offset(
@@ -117,6 +176,7 @@ class ThermalMarkerPainter extends CustomPainter {
             color: color,
             fontSize: 12,
             fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -152,7 +212,9 @@ class ThermalMarkerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(ThermalMarkerPainter oldDelegate) =>
-      oldDelegate.frame != frame ||
-      oldDelegate.geometry != geometry ||
-      oldDelegate.enabled != enabled;
+      oldDelegate.geometry.image != geometry.image ||
+      oldDelegate.geometry.viewport != geometry.viewport ||
+      oldDelegate.geometry.sensor != geometry.sensor ||
+      oldDelegate.geometry.turns != geometry.turns ||
+      !mapEquals(oldDelegate.readings, readings);
 }

@@ -53,7 +53,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
   ViewportGeometry? _geometry;
   double _zoom = 1;
   Offset _focus = sensorCenter;
-  int _mountTurns = 0;
+  late int _mountTurns;
   int _displayTurns = 0;
   bool _followDisplay = true;
   bool _immersive = false;
@@ -67,6 +67,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
   @override
   void initState() {
     super.initState();
+    _mountTurns = _android ? 3 : 0;
     _lifecycle = AppLifecycleListener(
       onStateChange: (_) {
         if (_androidInBackground) _startDisconnect();

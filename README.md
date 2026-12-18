@@ -61,7 +61,7 @@ unplugged during capture, plug it back in and click **Reconnect**.
 | Shutter | `S` | Trigger the mechanical shutter |
 | Camera controls → NUC | `N` | Trigger non-uniformity correction |
 | Camera controls → Low / High | `L` / `H` | Switch measurement range |
-| Palette | `C` | Choose Inferno, White-Hot, Black-Hot, Hot, Turbo, or Jet; the picker shows each colour ramp |
+| Palette | `C` | Choose Inferno, White-Hot, Black-Hot, Hot, Turbo, or Jet; the picker shows each colour ramp and a suggested use |
 | Contrast | `G` / `K` / `M` | Switch between full-frame and visible-crop auto contrast, lock/unlock the display window, or toggle the 64-count floor |
 | Rotate 90° | `R` | Rotate the preview clockwise without changing the phone's orientation |
 | Zoom | `=` / `-` / `0` | Zoom in, out, or reset to 1×; scroll or pinch to zoom around a point, and drag to pan |
@@ -78,7 +78,9 @@ percentile. **Visible crop** recalculates the stretch from the area in view;
 **Lock contrast** keeps the current display bounds fixed as you pan. **Re-level**
 samples new bounds. A shutter, NUC, range change, or new connection releases the
 lock. The contrast floor limits noise amplification in near-uniform scenes and
-affects only the display. Markers show signed Y16 counts from individual pixels;
+affects only the display. Markers show signed Y16 counts from individual pixels
+about four times per second and update immediately when the view changes. Near
+ties keep the previous marker position to reduce jumping;
 extreme pixels can fall outside the display stretch. The scale labels the display
 window; diagnostics also show the full frame's minimum and maximum.
 On the ES2, `[SHUTTER]` indicates a reported transition; the viewer holds the
@@ -189,8 +191,9 @@ app into the background stops capture; tap **Connect** again to resume. After
 unplugging during capture, reinsert the camera and tap **Reconnect**.
 
 Android hides the system bars while streaming; swipe from a system edge to
-reveal them. With the camera plugged directly into the phone, use **Rotate 90°**
-to make a known upright target match the display. **Follow phone rotation** is
+reveal them. The Android startup angle matches the directly mounted ES2 on the
+Galaxy S10+. Use **Rotate 90°** if your mount or USB-C insertion differs.
+**Follow phone rotation** is
 enabled by default so the view tracks changes in display orientation. Turn it
 off under **Camera controls** if the camera is mounted independently, such as
 on a USB-C extension cable.

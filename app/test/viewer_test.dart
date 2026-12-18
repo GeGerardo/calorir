@@ -547,13 +547,14 @@ void main() {
         await tester.pump();
       }
 
+      expect(turns(), 3);
+      await updateDisplay(1);
+      expect(turns(), 2);
+      await updateDisplay(3);
+      expect(turns(), 0);
       await tester.tap(find.byTooltip('Rotate 90°'));
       await tester.pump();
       expect(turns(), 1);
-      await updateDisplay(1);
-      expect(turns(), 0);
-      await updateDisplay(3);
-      expect(turns(), 2);
       await tester.binding.setSurfaceSize(const Size(360, 800));
       tester.platformDispatcher.textScaleFactorTestValue = 1.5;
       addTearDown(() async {
@@ -571,7 +572,7 @@ void main() {
       await tester.tap(find.text('Follow phone rotation'));
       await tester.pump();
       await updateDisplay(0);
-      expect(turns(), 2);
+      expect(turns(), 1);
     },
   );
 }

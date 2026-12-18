@@ -30,6 +30,8 @@ class ThermalCanvas extends StatefulWidget {
 }
 
 class _ThermalCanvasState extends State<ThermalCanvas> {
+  final _markerTracker = ThermalMarkerTracker();
+  final _clock = Stopwatch()..start();
   Offset? _anchor;
   Offset _doubleTapPoint = Offset.zero;
   double _startZoom = 1;
@@ -83,6 +85,12 @@ class _ThermalCanvasState extends State<ThermalCanvas> {
           builder: (context, preview, _) {
             if (preview == null) return const SizedBox.expand();
             final geometry = widget.geometry;
+            final readings = _markerTracker.update(
+              preview.frame,
+              geometry,
+              widget.markers,
+              _clock.elapsed,
+            );
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -97,13 +105,9 @@ class _ThermalCanvasState extends State<ThermalCanvas> {
                     ),
                   ),
                 ),
-                if (widget.markers.isNotEmpty)
+                if (readings.isNotEmpty)
                   CustomPaint(
-                    painter: ThermalMarkerPainter(
-                      preview.frame,
-                      geometry,
-                      widget.markers,
-                    ),
+                    painter: ThermalMarkerPainter(geometry, readings),
                   ),
               ],
             );

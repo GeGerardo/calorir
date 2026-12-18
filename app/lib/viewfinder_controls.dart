@@ -15,12 +15,12 @@ extension PaletteLabel on Palette {
   };
 
   String get description => switch (this) {
-    Palette.inferno => 'Deep violet to bright yellow',
-    Palette.hot => 'Black through red to white',
-    Palette.jet => 'Classic rainbow',
-    Palette.turbo => 'Vivid separation between tones',
-    Palette.gray => 'Brighter areas have higher counts',
-    Palette.blackHot => 'Darker areas have higher counts',
+    Palette.inferno => 'Find bright highlights in mixed scenes',
+    Palette.hot => 'Pick out the strongest signals in red and white',
+    Palette.jet => 'Compare broad bands in a classic rainbow',
+    Palette.turbo => 'Distinguish nearby tones with vivid colours',
+    Palette.gray => 'Find bright targets on a darker background',
+    Palette.blackHot => 'Find dark targets on a brighter background',
   };
 }
 
