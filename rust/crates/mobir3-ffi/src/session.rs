@@ -13,7 +13,10 @@ use mobir3_core::{MeasureRange, Model};
 use mobir3_usb::{BulkTransport, Device, Mobir3Device, OpenOptions, StreamConfig};
 
 use crate::{
-    api::camera::{CameraCommand, CameraPhase, CameraSnapshot, Palette, PreviewFrame, StreamStats},
+    api::camera::{
+        CameraCommand, CameraPhase, CameraSnapshot, Palette, PreviewFrame, PreviewOptions,
+        StreamStats,
+    },
     display::{FreezeMask, Renderer},
 };
 
@@ -41,8 +44,7 @@ struct Shared {
 struct State {
     status: CameraSnapshot,
     last_poll: Instant,
-    palette: Palette,
-    min_span: bool,
+    options: PreviewOptions,
 }
 
 pub(crate) fn connect(palette: Palette, min_span: bool) -> Result<u32, String> {
@@ -87,8 +89,7 @@ fn spawn_session(
                 stats: StreamStats::default(),
             },
             last_poll: Instant::now(),
-            palette,
-            min_span,
+            options: PreviewOptions::auto(palette, min_span),
         }),
     });
     let worker_shared = Arc::clone(&shared);
@@ -161,11 +162,10 @@ pub(crate) fn command(id: u32, command: CameraCommand) -> Result<(), String> {
     })
 }
 
-pub(crate) fn set_preview_options(id: u32, palette: Palette, min_span: bool) -> Result<(), String> {
+pub(crate) fn set_preview_options(id: u32, options: PreviewOptions) -> Result<(), String> {
     with_worker(id, |worker| {
         let mut state = worker.shared.state.lock().unwrap();
-        state.palette = palette;
-        state.min_span = min_span;
+        state.options = options;
         Ok(())
     })
 }
@@ -211,9 +211,9 @@ fn run_camera<T: BulkTransport>(
     let mut stats = StreamStats::default();
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
         while !shared.stop.load(Ordering::Relaxed) {
-            let (last_poll, palette, min_span) = {
+            let (last_poll, options) = {
                 let state = shared.state.lock().unwrap();
-                (state.last_poll, state.palette, state.min_span)
+                (state.last_poll, state.options)
             };
             if last_poll.elapsed() >= CLIENT_TIMEOUT {
                 return Err("Preview client stopped responding".into());
@@ -260,10 +260,15 @@ fn run_camera<T: BulkTransport>(
                 .fold((i16::MAX, i16::MIN), |(min, max), &value| {
                     (min.min(value), max.max(value))
                 });
+            let (rgba, display_window) = renderer.render(image, options);
             let preview = PreviewFrame {
                 width: image.width as u32,
                 height: image.height as u32,
-                rgba: renderer.render(&image.y16, palette, min_span),
+                rgba,
+                y16: image.y16.clone(),
+                display_window,
+                palette: options.palette,
+                contrast_locked: options.locked.is_some(),
                 min_y16: min,
                 max_y16: max,
                 reported_range: image
@@ -356,8 +361,7 @@ mod tests {
                     stats: StreamStats::default(),
                 },
                 last_poll: Instant::now(),
-                palette: Palette::Gray,
-                min_span: true,
+                options: PreviewOptions::auto(Palette::Gray, true),
             }),
         }
     }

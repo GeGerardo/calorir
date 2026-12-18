@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1512026083;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -829594828;
 
 // Section: executor
 
@@ -155,6 +155,39 @@ fn wire__crate__api__camera__disconnect_impl(
         },
     )
 }
+fn wire__crate__api__camera__palette_lut_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "palette_lut",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_palette = <crate::api::camera::Palette>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::camera::palette_lut(api_palette))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__camera__poll_camera_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -216,6 +249,41 @@ fn wire__crate__api__camera__send_command_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::camera::send_command(api_session_id, api_command)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__camera__set_display_options_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_display_options",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_session_id = <u32>::sse_decode(&mut deserializer);
+            let api_options = <crate::api::camera::PreviewOptions>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::camera::set_display_options(api_session_id, api_options)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -356,6 +424,18 @@ impl SseDecode for crate::api::camera::CameraSnapshot {
     }
 }
 
+impl SseDecode for crate::api::camera::DisplayWindow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_low = <f64>::sse_decode(deserializer);
+        let mut var_high = <f64>::sse_decode(deserializer);
+        return crate::api::camera::DisplayWindow {
+            low: var_low,
+            high: var_high,
+        };
+    }
+}
+
 impl SseDecode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -377,6 +457,18 @@ impl SseDecode for i32 {
     }
 }
 
+impl SseDecode for Vec<i16> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<i16>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -394,6 +486,19 @@ impl SseDecode for Option<String> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::camera::DisplayWindow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::camera::DisplayWindow>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -422,6 +527,17 @@ impl SseDecode for Option<crate::api::camera::PreviewFrame> {
     }
 }
 
+impl SseDecode for Option<crate::api::camera::SensorCrop> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::camera::SensorCrop>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u16> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -443,6 +559,7 @@ impl SseDecode for crate::api::camera::Palette {
             2 => crate::api::camera::Palette::Jet,
             3 => crate::api::camera::Palette::Turbo,
             4 => crate::api::camera::Palette::Gray,
+            5 => crate::api::camera::Palette::BlackHot,
             _ => unreachable!("Invalid variant for Palette: {}", inner),
         };
     }
@@ -454,6 +571,10 @@ impl SseDecode for crate::api::camera::PreviewFrame {
         let mut var_width = <u32>::sse_decode(deserializer);
         let mut var_height = <u32>::sse_decode(deserializer);
         let mut var_rgba = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_y16 = <Vec<i16>>::sse_decode(deserializer);
+        let mut var_displayWindow = <crate::api::camera::DisplayWindow>::sse_decode(deserializer);
+        let mut var_palette = <crate::api::camera::Palette>::sse_decode(deserializer);
+        let mut var_contrastLocked = <bool>::sse_decode(deserializer);
         let mut var_minY16 = <i16>::sse_decode(deserializer);
         let mut var_maxY16 = <i16>::sse_decode(deserializer);
         let mut var_reportedRange = <Option<String>>::sse_decode(deserializer);
@@ -464,12 +585,48 @@ impl SseDecode for crate::api::camera::PreviewFrame {
             width: var_width,
             height: var_height,
             rgba: var_rgba,
+            y16: var_y16,
+            display_window: var_displayWindow,
+            palette: var_palette,
+            contrast_locked: var_contrastLocked,
             min_y16: var_minY16,
             max_y16: var_maxY16,
             reported_range: var_reportedRange,
             shutter_flags: var_shutterFlags,
             stuck: var_stuck,
             telemetry_available: var_telemetryAvailable,
+        };
+    }
+}
+
+impl SseDecode for crate::api::camera::PreviewOptions {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_palette = <crate::api::camera::Palette>::sse_decode(deserializer);
+        let mut var_minSpan = <bool>::sse_decode(deserializer);
+        let mut var_crop = <Option<crate::api::camera::SensorCrop>>::sse_decode(deserializer);
+        let mut var_locked = <Option<crate::api::camera::DisplayWindow>>::sse_decode(deserializer);
+        return crate::api::camera::PreviewOptions {
+            palette: var_palette,
+            min_span: var_minSpan,
+            crop: var_crop,
+            locked: var_locked,
+        };
+    }
+}
+
+impl SseDecode for crate::api::camera::SensorCrop {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_left = <u32>::sse_decode(deserializer);
+        let mut var_top = <u32>::sse_decode(deserializer);
+        let mut var_right = <u32>::sse_decode(deserializer);
+        let mut var_bottom = <u32>::sse_decode(deserializer);
+        return crate::api::camera::SensorCrop {
+            left: var_left,
+            top: var_top,
+            right: var_right,
+            bottom: var_bottom,
         };
     }
 }
@@ -547,10 +704,12 @@ fn pde_ffi_dispatcher_primary_impl(
         1 => wire__crate__api__camera__connect_impl(port, ptr, rust_vec_len, data_len),
         2 => wire__crate__api__camera__connect_fd_impl(port, ptr, rust_vec_len, data_len),
         3 => wire__crate__api__camera__disconnect_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__camera__poll_camera_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__camera__send_command_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__camera__set_preview_options_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__camera__stream_stats_default_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__camera__palette_lut_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__camera__poll_camera_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__camera__send_command_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__camera__set_display_options_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__camera__set_preview_options_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__camera__stream_stats_default_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -639,6 +798,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::camera::CameraSnapshot>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::camera::DisplayWindow {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.low.into_into_dart().into_dart(),
+            self.high.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::camera::DisplayWindow
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::camera::DisplayWindow>
+    for crate::api::camera::DisplayWindow
+{
+    fn into_into_dart(self) -> crate::api::camera::DisplayWindow {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::camera::Palette {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -647,6 +827,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::camera::Palette {
             Self::Jet => 2.into_dart(),
             Self::Turbo => 3.into_dart(),
             Self::Gray => 4.into_dart(),
+            Self::BlackHot => 5.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -666,6 +847,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::camera::PreviewFrame {
             self.width.into_into_dart().into_dart(),
             self.height.into_into_dart().into_dart(),
             self.rgba.into_into_dart().into_dart(),
+            self.y16.into_into_dart().into_dart(),
+            self.display_window.into_into_dart().into_dart(),
+            self.palette.into_into_dart().into_dart(),
+            self.contrast_locked.into_into_dart().into_dart(),
             self.min_y16.into_into_dart().into_dart(),
             self.max_y16.into_into_dart().into_dart(),
             self.reported_range.into_into_dart().into_dart(),
@@ -684,6 +869,52 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::camera::PreviewFrame>
     for crate::api::camera::PreviewFrame
 {
     fn into_into_dart(self) -> crate::api::camera::PreviewFrame {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::camera::PreviewOptions {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.palette.into_into_dart().into_dart(),
+            self.min_span.into_into_dart().into_dart(),
+            self.crop.into_into_dart().into_dart(),
+            self.locked.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::camera::PreviewOptions
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::camera::PreviewOptions>
+    for crate::api::camera::PreviewOptions
+{
+    fn into_into_dart(self) -> crate::api::camera::PreviewOptions {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::camera::SensorCrop {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.left.into_into_dart().into_dart(),
+            self.top.into_into_dart().into_dart(),
+            self.right.into_into_dart().into_dart(),
+            self.bottom.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::camera::SensorCrop
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::camera::SensorCrop>
+    for crate::api::camera::SensorCrop
+{
+    fn into_into_dart(self) -> crate::api::camera::SensorCrop {
         self
     }
 }
@@ -777,6 +1008,14 @@ impl SseEncode for crate::api::camera::CameraSnapshot {
     }
 }
 
+impl SseEncode for crate::api::camera::DisplayWindow {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <f64>::sse_encode(self.low, serializer);
+        <f64>::sse_encode(self.high, serializer);
+    }
+}
+
 impl SseEncode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -798,6 +1037,16 @@ impl SseEncode for i32 {
     }
 }
 
+impl SseEncode for Vec<i16> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <i16>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -814,6 +1063,16 @@ impl SseEncode for Option<String> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::camera::DisplayWindow> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::camera::DisplayWindow>::sse_encode(value, serializer);
         }
     }
 }
@@ -838,6 +1097,16 @@ impl SseEncode for Option<crate::api::camera::PreviewFrame> {
     }
 }
 
+impl SseEncode for Option<crate::api::camera::SensorCrop> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::camera::SensorCrop>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u16> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -858,6 +1127,7 @@ impl SseEncode for crate::api::camera::Palette {
                 crate::api::camera::Palette::Jet => 2,
                 crate::api::camera::Palette::Turbo => 3,
                 crate::api::camera::Palette::Gray => 4,
+                crate::api::camera::Palette::BlackHot => 5,
                 _ => {
                     unimplemented!("");
                 }
@@ -873,12 +1143,36 @@ impl SseEncode for crate::api::camera::PreviewFrame {
         <u32>::sse_encode(self.width, serializer);
         <u32>::sse_encode(self.height, serializer);
         <Vec<u8>>::sse_encode(self.rgba, serializer);
+        <Vec<i16>>::sse_encode(self.y16, serializer);
+        <crate::api::camera::DisplayWindow>::sse_encode(self.display_window, serializer);
+        <crate::api::camera::Palette>::sse_encode(self.palette, serializer);
+        <bool>::sse_encode(self.contrast_locked, serializer);
         <i16>::sse_encode(self.min_y16, serializer);
         <i16>::sse_encode(self.max_y16, serializer);
         <Option<String>>::sse_encode(self.reported_range, serializer);
         <Option<u16>>::sse_encode(self.shutter_flags, serializer);
         <bool>::sse_encode(self.stuck, serializer);
         <bool>::sse_encode(self.telemetry_available, serializer);
+    }
+}
+
+impl SseEncode for crate::api::camera::PreviewOptions {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::camera::Palette>::sse_encode(self.palette, serializer);
+        <bool>::sse_encode(self.min_span, serializer);
+        <Option<crate::api::camera::SensorCrop>>::sse_encode(self.crop, serializer);
+        <Option<crate::api::camera::DisplayWindow>>::sse_encode(self.locked, serializer);
+    }
+}
+
+impl SseEncode for crate::api::camera::SensorCrop {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.left, serializer);
+        <u32>::sse_encode(self.top, serializer);
+        <u32>::sse_encode(self.right, serializer);
+        <u32>::sse_encode(self.bottom, serializer);
     }
 }
 

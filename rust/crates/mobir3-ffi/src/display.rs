@@ -2,19 +2,20 @@ use std::time::{Duration, Instant};
 
 use mobir3_core::Frame;
 
-use crate::api::camera::Palette;
+use crate::api::camera::{DisplayWindow, Palette, PreviewOptions};
 
 // Generated from OpenCV color maps in RGBA byte order. See app/THIRD_PARTY_NOTICES.md.
 const PALETTES: &[u8; 4 * 256 * 4] = include_bytes!("palettes.rgba");
 
 impl Palette {
-    fn rgba(self, value: u8) -> [u8; 4] {
+    pub(crate) fn rgba(self, value: u8) -> [u8; 4] {
         let table = match self {
             Self::Inferno => 0,
             Self::Hot => 1,
             Self::Jet => 2,
             Self::Turbo => 3,
             Self::Gray => return [value, value, value, 255],
+            Self::BlackHot => return [255 - value, 255 - value, 255 - value, 255],
         };
         let offset = (table * 256 + usize::from(value)) * 4;
         PALETTES[offset..][..4].try_into().unwrap()
@@ -27,25 +28,66 @@ pub(crate) struct Renderer {
 }
 
 impl Renderer {
-    pub(crate) fn render(&mut self, pixels: &[i16], palette: Palette, min_span: bool) -> Vec<u8> {
-        self.scratch.clear();
-        self.scratch.extend_from_slice(pixels);
-        let lo = percentile(&mut self.scratch, 0.01);
-        let hi = percentile(&mut self.scratch, 0.99);
-        let span = hi - lo;
-        let gain = (255.0 / if span == 0.0 { 1.0 } else { span }) as f32;
-        pixels
+    pub(crate) fn render(
+        &mut self,
+        frame: &Frame,
+        options: PreviewOptions,
+    ) -> (Vec<u8>, DisplayWindow) {
+        let window = options
+            .locked
+            .unwrap_or_else(|| self.auto_window(frame, options));
+        let gain = (255.0 / (window.high - window.low)) as f32;
+        let rgba = frame
+            .y16
             .iter()
             .flat_map(|&pixel| {
-                let value = if min_span && span < 64.0 {
-                    let centered = (f64::from(pixel) - (lo + hi) / 2.0).clamp(-32.0, 32.0);
+                let value = if (window.high - window.low - 64.0).abs() < 1e-10 {
+                    let centered =
+                        (f64::from(pixel) - (window.low + window.high) / 2.0).clamp(-32.0, 32.0);
                     (centered / 64.0 + 0.5) * 255.0
                 } else {
-                    f64::from((f32::from(pixel) - lo as f32) * gain)
+                    f64::from((f32::from(pixel) - window.low as f32) * gain)
                 };
-                palette.rgba(value.clamp(0.0, 255.0) as u8)
+                options.palette.rgba(value.clamp(0.0, 255.0) as u8)
             })
-            .collect()
+            .collect();
+        (rgba, window)
+    }
+
+    fn auto_window(&mut self, frame: &Frame, options: PreviewOptions) -> DisplayWindow {
+        self.scratch.clear();
+        if let Some(crop) = options.crop.filter(|_| {
+            frame.width > 0 && frame.height > 0 && frame.y16.len() == frame.width * frame.height
+        }) {
+            let left = (crop.left as usize).min(frame.width - 1);
+            let right = (crop.right as usize).clamp(left + 1, frame.width);
+            let top = (crop.top as usize).min(frame.height - 1);
+            let bottom = (crop.bottom as usize).clamp(top + 1, frame.height);
+            for row in frame.y16.chunks_exact(frame.width).take(bottom).skip(top) {
+                self.scratch.extend_from_slice(&row[left..right]);
+            }
+        } else {
+            self.scratch.extend_from_slice(&frame.y16);
+        }
+        if self.scratch.is_empty() {
+            return DisplayWindow {
+                low: 0.0,
+                high: 1.0,
+            };
+        }
+        let low = percentile(&mut self.scratch, 0.01);
+        let high = percentile(&mut self.scratch, 0.99);
+        if options.min_span && high - low < 64.0 {
+            let midpoint = (low + high) / 2.0;
+            return DisplayWindow {
+                low: midpoint - 32.0,
+                high: midpoint + 32.0,
+            };
+        }
+        DisplayWindow {
+            low,
+            high: if high == low { low + 1.0 } else { high },
+        }
     }
 }
 
@@ -106,7 +148,12 @@ mod tests {
             ([-50; 3], true, [127; 3]),
             ([-50; 3], false, [0; 3]),
         ] {
-            let actual = renderer.render(&samples, Palette::Gray, min_span);
+            let actual = renderer
+                .render(
+                    &sample_frame(&samples),
+                    PreviewOptions::auto(Palette::Gray, min_span),
+                )
+                .0;
             let expected = expected.map(|value| [value, value, value, 255]).concat();
             assert_eq!(actual, expected);
         }
@@ -141,11 +188,49 @@ mod tests {
         ] {
             for (min_span, expected) in [(false, auto), (true, floor)] {
                 assert_eq!(
-                    renderer.render(&pixels, palette, min_span),
+                    renderer
+                        .render(
+                            &sample_frame(&pixels),
+                            PreviewOptions::auto(palette, min_span)
+                        )
+                        .0,
                     expected.map(|[r, g, b]| [r, g, b, 255]).concat()
                 );
             }
         }
+    }
+
+    fn sample_frame(samples: &[i16]) -> Frame {
+        Frame {
+            width: samples.len(),
+            y16: samples.to_vec(),
+            ..frame(0, MeasureRange::Low, 0)
+        }
+    }
+
+    #[test]
+    fn crop_excludes_outliers_and_lock_reuses_the_effective_window() {
+        use crate::api::camera::SensorCrop;
+        let mut renderer = Renderer::default();
+        let frame = sample_frame(&[-1000, -55, -50, -45, 1000]);
+        let mut options = PreviewOptions::auto(Palette::Gray, true);
+        options.crop = Some(SensorCrop {
+            left: 1,
+            top: 0,
+            right: 4,
+            bottom: 1,
+        });
+        let (rgba, window) = renderer.render(&frame, options);
+        assert_eq!((window.low, window.high), (-82.0, -18.0));
+        options.locked = Some(window);
+        options.min_span = false;
+        options.crop = None;
+        assert_eq!(renderer.render(&frame, options).0, rgba);
+        options.palette = Palette::BlackHot;
+        let inverted = renderer.render(&frame, options).0;
+        assert_eq!(inverted[8], 255 - rgba[8]);
+        options.locked = None;
+        assert!(renderer.render(&sample_frame(&[]), options).0.is_empty());
     }
 
     fn frame(count: i16, range: MeasureRange, flags: u16) -> Frame {

@@ -61,7 +61,7 @@ unplugged during capture, plug it back in and click **Reconnect**.
 | Shutter | `S` | Trigger the mechanical shutter |
 | NUC | `N` | Trigger non-uniformity correction |
 | Low / High | `L` / `H` | Switch measurement range |
-| Palette | `C` | Cycle Inferno, Hot, Jet, Turbo, and Gray |
+| Palette | `C` | Cycle Inferno, Hot, Jet, Turbo, White-Hot, and Black-Hot |
 | Minimum contrast span | `M` | Toggle the 64-count display contrast floor |
 
 Shortcuts apply while streaming with the viewer focused. Holding a shutter,

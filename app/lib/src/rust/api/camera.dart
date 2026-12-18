@@ -7,7 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `auto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`
 
 Future<int> connect({required Palette palette, required bool minSpan}) =>
     RustLib.instance.api.crateApiCameraConnect(
@@ -54,6 +55,17 @@ Future<void> setPreviewOptions({
   minSpan: minSpan,
 );
 
+Future<void> setDisplayOptions({
+  required int sessionId,
+  required PreviewOptions options,
+}) => RustLib.instance.api.crateApiCameraSetDisplayOptions(
+  sessionId: sessionId,
+  options: options,
+);
+
+Future<Uint8List> paletteLut({required Palette palette}) =>
+    RustLib.instance.api.crateApiCameraPaletteLut(palette: palette);
+
 enum CameraCommand { shutter, nuc, low, high }
 
 enum CameraPhase { connecting, streaming, disconnected }
@@ -93,12 +105,34 @@ class CameraSnapshot {
           stats == other.stats;
 }
 
-enum Palette { inferno, hot, jet, turbo, gray }
+class DisplayWindow {
+  final double low;
+  final double high;
+
+  const DisplayWindow({required this.low, required this.high});
+
+  @override
+  int get hashCode => low.hashCode ^ high.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DisplayWindow &&
+          runtimeType == other.runtimeType &&
+          low == other.low &&
+          high == other.high;
+}
+
+enum Palette { inferno, hot, jet, turbo, gray, blackHot }
 
 class PreviewFrame {
   final int width;
   final int height;
   final Uint8List rgba;
+  final Int16List y16;
+  final DisplayWindow displayWindow;
+  final Palette palette;
+  final bool contrastLocked;
   final int minY16;
   final int maxY16;
   final String? reportedRange;
@@ -110,6 +144,10 @@ class PreviewFrame {
     required this.width,
     required this.height,
     required this.rgba,
+    required this.y16,
+    required this.displayWindow,
+    required this.palette,
+    required this.contrastLocked,
     required this.minY16,
     required this.maxY16,
     this.reportedRange,
@@ -123,6 +161,10 @@ class PreviewFrame {
       width.hashCode ^
       height.hashCode ^
       rgba.hashCode ^
+      y16.hashCode ^
+      displayWindow.hashCode ^
+      palette.hashCode ^
+      contrastLocked.hashCode ^
       minY16.hashCode ^
       maxY16.hashCode ^
       reportedRange.hashCode ^
@@ -138,12 +180,72 @@ class PreviewFrame {
           width == other.width &&
           height == other.height &&
           rgba == other.rgba &&
+          y16 == other.y16 &&
+          displayWindow == other.displayWindow &&
+          palette == other.palette &&
+          contrastLocked == other.contrastLocked &&
           minY16 == other.minY16 &&
           maxY16 == other.maxY16 &&
           reportedRange == other.reportedRange &&
           shutterFlags == other.shutterFlags &&
           stuck == other.stuck &&
           telemetryAvailable == other.telemetryAvailable;
+}
+
+class PreviewOptions {
+  final Palette palette;
+  final bool minSpan;
+  final SensorCrop? crop;
+  final DisplayWindow? locked;
+
+  const PreviewOptions({
+    required this.palette,
+    required this.minSpan,
+    this.crop,
+    this.locked,
+  });
+
+  @override
+  int get hashCode =>
+      palette.hashCode ^ minSpan.hashCode ^ crop.hashCode ^ locked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PreviewOptions &&
+          runtimeType == other.runtimeType &&
+          palette == other.palette &&
+          minSpan == other.minSpan &&
+          crop == other.crop &&
+          locked == other.locked;
+}
+
+class SensorCrop {
+  final int left;
+  final int top;
+  final int right;
+  final int bottom;
+
+  const SensorCrop({
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+  });
+
+  @override
+  int get hashCode =>
+      left.hashCode ^ top.hashCode ^ right.hashCode ^ bottom.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SensorCrop &&
+          runtimeType == other.runtimeType &&
+          left == other.left &&
+          top == other.top &&
+          right == other.right &&
+          bottom == other.bottom;
 }
 
 class StreamStats {

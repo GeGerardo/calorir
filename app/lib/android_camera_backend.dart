@@ -93,9 +93,10 @@ class AndroidCameraBackend implements CameraBackend {
       _rust.command(id, command);
 
   @override
-  Future<void> setPreviewOptions(
-    int id,
-    native.Palette palette,
-    bool minSpan,
-  ) => _rust.setPreviewOptions(id, palette, minSpan);
+  Future<void> setDisplayOptions(int id, native.PreviewOptions options) =>
+      _rust.setDisplayOptions(id, options);
+
+  @override
+  Future<Uint8List> paletteLut(native.Palette palette) =>
+      _rust.paletteLut(palette);
 }

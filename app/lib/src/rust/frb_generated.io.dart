@@ -28,10 +28,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  DisplayWindow dco_decode_box_autoadd_display_window(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
   PreviewFrame dco_decode_box_autoadd_preview_frame(dynamic raw);
+
+  @protected
+  PreviewOptions dco_decode_box_autoadd_preview_options(dynamic raw);
+
+  @protected
+  SensorCrop dco_decode_box_autoadd_sensor_crop(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_16(dynamic raw);
@@ -46,6 +55,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CameraSnapshot dco_decode_camera_snapshot(dynamic raw);
 
   @protected
+  DisplayWindow dco_decode_display_window(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -55,16 +67,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  Int16List dco_decode_list_prim_i_16_strict(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  DisplayWindow? dco_decode_opt_box_autoadd_display_window(dynamic raw);
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
   PreviewFrame? dco_decode_opt_box_autoadd_preview_frame(dynamic raw);
+
+  @protected
+  SensorCrop? dco_decode_opt_box_autoadd_sensor_crop(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
@@ -74,6 +95,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreviewFrame dco_decode_preview_frame(dynamic raw);
+
+  @protected
+  PreviewOptions dco_decode_preview_options(dynamic raw);
+
+  @protected
+  SensorCrop dco_decode_sensor_crop(dynamic raw);
 
   @protected
   StreamStats dco_decode_stream_stats(dynamic raw);
@@ -100,12 +127,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  DisplayWindow sse_decode_box_autoadd_display_window(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   PreviewFrame sse_decode_box_autoadd_preview_frame(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PreviewOptions sse_decode_box_autoadd_preview_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SensorCrop sse_decode_box_autoadd_sensor_crop(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
@@ -120,6 +160,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CameraSnapshot sse_decode_camera_snapshot(SseDeserializer deserializer);
 
   @protected
+  DisplayWindow sse_decode_display_window(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
@@ -129,16 +172,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  Int16List sse_decode_list_prim_i_16_strict(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  DisplayWindow? sse_decode_opt_box_autoadd_display_window(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   PreviewFrame? sse_decode_opt_box_autoadd_preview_frame(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SensorCrop? sse_decode_opt_box_autoadd_sensor_crop(
     SseDeserializer deserializer,
   );
 
@@ -150,6 +206,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreviewFrame sse_decode_preview_frame(SseDeserializer deserializer);
+
+  @protected
+  PreviewOptions sse_decode_preview_options(SseDeserializer deserializer);
+
+  @protected
+  SensorCrop sse_decode_sensor_crop(SseDeserializer deserializer);
 
   @protected
   StreamStats sse_decode_stream_stats(SseDeserializer deserializer);
@@ -176,11 +238,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_display_window(
+    DisplayWindow self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_preview_frame(
     PreviewFrame self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_preview_options(
+    PreviewOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sensor_crop(
+    SensorCrop self,
     SseSerializer serializer,
   );
 
@@ -200,6 +280,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_display_window(DisplayWindow self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -207,6 +290,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_i_16_strict(
+    Int16List self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -218,11 +307,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_display_window(
+    DisplayWindow? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_preview_frame(
     PreviewFrame? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_sensor_crop(
+    SensorCrop? self,
     SseSerializer serializer,
   );
 
@@ -234,6 +335,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_preview_frame(PreviewFrame self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_preview_options(
+    PreviewOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sensor_crop(SensorCrop self, SseSerializer serializer);
 
   @protected
   void sse_encode_stream_stats(StreamStats self, SseSerializer serializer);

@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1512026083;
+  int get rustContentHash => -829594828;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -93,11 +93,18 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiCameraDisconnect({required int sessionId});
 
+  Future<Uint8List> crateApiCameraPaletteLut({required Palette palette});
+
   Future<CameraSnapshot> crateApiCameraPollCamera({required int sessionId});
 
   Future<void> crateApiCameraSendCommand({
     required int sessionId,
     required CameraCommand command,
+  });
+
+  Future<void> crateApiCameraSetDisplayOptions({
+    required int sessionId,
+    required PreviewOptions options,
   });
 
   Future<void> crateApiCameraSetPreviewOptions({
@@ -218,6 +225,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "disconnect", argNames: ["sessionId"]);
 
   @override
+  Future<Uint8List> crateApiCameraPaletteLut({required Palette palette}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_palette(palette, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCameraPaletteLutConstMeta,
+        argValues: [palette],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCameraPaletteLutConstMeta =>
+      const TaskConstMeta(debugName: "palette_lut", argNames: ["palette"]);
+
+  @override
   Future<CameraSnapshot> crateApiCameraPollCamera({required int sessionId}) {
     return handler.executeNormal(
       NormalTask(
@@ -227,7 +262,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -259,7 +294,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -280,6 +315,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiCameraSetDisplayOptions({
+    required int sessionId,
+    required PreviewOptions options,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(sessionId, serializer);
+          sse_encode_box_autoadd_preview_options(options, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCameraSetDisplayOptionsConstMeta,
+        argValues: [sessionId, options],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCameraSetDisplayOptionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_display_options",
+        argNames: ["sessionId", "options"],
+      );
+
+  @override
   Future<void> crateApiCameraSetPreviewOptions({
     required int sessionId,
     required Palette palette,
@@ -295,7 +365,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 8,
             port: port_,
           );
         },
@@ -325,7 +395,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 9,
             port: port_,
           );
         },
@@ -356,6 +426,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DisplayWindow dco_decode_box_autoadd_display_window(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_display_window(raw);
+  }
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
@@ -365,6 +441,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PreviewFrame dco_decode_box_autoadd_preview_frame(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_preview_frame(raw);
+  }
+
+  @protected
+  PreviewOptions dco_decode_box_autoadd_preview_options(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_preview_options(raw);
+  }
+
+  @protected
+  SensorCrop dco_decode_box_autoadd_sensor_crop(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_sensor_crop(raw);
   }
 
   @protected
@@ -401,6 +489,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DisplayWindow dco_decode_display_window(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return DisplayWindow(
+      low: dco_decode_f_64(arr[0]),
+      high: dco_decode_f_64(arr[1]),
+    );
+  }
+
+  @protected
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
@@ -419,6 +519,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Int16List dco_decode_list_prim_i_16_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Int16List;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
@@ -431,6 +537,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DisplayWindow? dco_decode_opt_box_autoadd_display_window(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_display_window(raw);
+  }
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_f_64(raw);
@@ -440,6 +552,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PreviewFrame? dco_decode_opt_box_autoadd_preview_frame(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_preview_frame(raw);
+  }
+
+  @protected
+  SensorCrop? dco_decode_opt_box_autoadd_sensor_crop(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_sensor_crop(raw);
   }
 
   @protected
@@ -458,18 +576,50 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PreviewFrame dco_decode_preview_frame(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return PreviewFrame(
       width: dco_decode_u_32(arr[0]),
       height: dco_decode_u_32(arr[1]),
       rgba: dco_decode_list_prim_u_8_strict(arr[2]),
-      minY16: dco_decode_i_16(arr[3]),
-      maxY16: dco_decode_i_16(arr[4]),
-      reportedRange: dco_decode_opt_String(arr[5]),
-      shutterFlags: dco_decode_opt_box_autoadd_u_16(arr[6]),
-      stuck: dco_decode_bool(arr[7]),
-      telemetryAvailable: dco_decode_bool(arr[8]),
+      y16: dco_decode_list_prim_i_16_strict(arr[3]),
+      displayWindow: dco_decode_display_window(arr[4]),
+      palette: dco_decode_palette(arr[5]),
+      contrastLocked: dco_decode_bool(arr[6]),
+      minY16: dco_decode_i_16(arr[7]),
+      maxY16: dco_decode_i_16(arr[8]),
+      reportedRange: dco_decode_opt_String(arr[9]),
+      shutterFlags: dco_decode_opt_box_autoadd_u_16(arr[10]),
+      stuck: dco_decode_bool(arr[11]),
+      telemetryAvailable: dco_decode_bool(arr[12]),
+    );
+  }
+
+  @protected
+  PreviewOptions dco_decode_preview_options(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return PreviewOptions(
+      palette: dco_decode_palette(arr[0]),
+      minSpan: dco_decode_bool(arr[1]),
+      crop: dco_decode_opt_box_autoadd_sensor_crop(arr[2]),
+      locked: dco_decode_opt_box_autoadd_display_window(arr[3]),
+    );
+  }
+
+  @protected
+  SensorCrop dco_decode_sensor_crop(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return SensorCrop(
+      left: dco_decode_u_32(arr[0]),
+      top: dco_decode_u_32(arr[1]),
+      right: dco_decode_u_32(arr[2]),
+      bottom: dco_decode_u_32(arr[3]),
     );
   }
 
@@ -537,6 +687,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DisplayWindow sse_decode_box_autoadd_display_window(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_display_window(deserializer));
+  }
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_f_64(deserializer));
@@ -548,6 +706,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_preview_frame(deserializer));
+  }
+
+  @protected
+  PreviewOptions sse_decode_box_autoadd_preview_options(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_preview_options(deserializer));
+  }
+
+  @protected
+  SensorCrop sse_decode_box_autoadd_sensor_crop(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_sensor_crop(deserializer));
   }
 
   @protected
@@ -588,6 +760,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DisplayWindow sse_decode_display_window(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_low = sse_decode_f_64(deserializer);
+    var var_high = sse_decode_f_64(deserializer);
+    return DisplayWindow(low: var_low, high: var_high);
+  }
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
@@ -606,6 +786,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Int16List sse_decode_list_prim_i_16_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getInt16List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -618,6 +805,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  DisplayWindow? sse_decode_opt_box_autoadd_display_window(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_display_window(deserializer));
     } else {
       return null;
     }
@@ -648,6 +848,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SensorCrop? sse_decode_opt_box_autoadd_sensor_crop(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_sensor_crop(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -671,6 +884,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_width = sse_decode_u_32(deserializer);
     var var_height = sse_decode_u_32(deserializer);
     var var_rgba = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_y16 = sse_decode_list_prim_i_16_strict(deserializer);
+    var var_displayWindow = sse_decode_display_window(deserializer);
+    var var_palette = sse_decode_palette(deserializer);
+    var var_contrastLocked = sse_decode_bool(deserializer);
     var var_minY16 = sse_decode_i_16(deserializer);
     var var_maxY16 = sse_decode_i_16(deserializer);
     var var_reportedRange = sse_decode_opt_String(deserializer);
@@ -681,12 +898,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       width: var_width,
       height: var_height,
       rgba: var_rgba,
+      y16: var_y16,
+      displayWindow: var_displayWindow,
+      palette: var_palette,
+      contrastLocked: var_contrastLocked,
       minY16: var_minY16,
       maxY16: var_maxY16,
       reportedRange: var_reportedRange,
       shutterFlags: var_shutterFlags,
       stuck: var_stuck,
       telemetryAvailable: var_telemetryAvailable,
+    );
+  }
+
+  @protected
+  PreviewOptions sse_decode_preview_options(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_palette = sse_decode_palette(deserializer);
+    var var_minSpan = sse_decode_bool(deserializer);
+    var var_crop = sse_decode_opt_box_autoadd_sensor_crop(deserializer);
+    var var_locked = sse_decode_opt_box_autoadd_display_window(deserializer);
+    return PreviewOptions(
+      palette: var_palette,
+      minSpan: var_minSpan,
+      crop: var_crop,
+      locked: var_locked,
+    );
+  }
+
+  @protected
+  SensorCrop sse_decode_sensor_crop(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_left = sse_decode_u_32(deserializer);
+    var var_top = sse_decode_u_32(deserializer);
+    var var_right = sse_decode_u_32(deserializer);
+    var var_bottom = sse_decode_u_32(deserializer);
+    return SensorCrop(
+      left: var_left,
+      top: var_top,
+      right: var_right,
+      bottom: var_bottom,
     );
   }
 
@@ -759,6 +1010,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_display_window(
+    DisplayWindow self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_display_window(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_f_64(self, serializer);
@@ -771,6 +1031,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_preview_frame(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_preview_options(
+    PreviewOptions self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_preview_options(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_sensor_crop(
+    SensorCrop self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_sensor_crop(self, serializer);
   }
 
   @protected
@@ -805,6 +1083,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_display_window(DisplayWindow self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_64(self.low, serializer);
+    sse_encode_f_64(self.high, serializer);
+  }
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
@@ -820,6 +1105,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_list_prim_i_16_strict(
+    Int16List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putInt16List(self);
   }
 
   @protected
@@ -839,6 +1134,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_display_window(
+    DisplayWindow? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_display_window(self, serializer);
     }
   }
 
@@ -866,6 +1174,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_sensor_crop(
+    SensorCrop? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_sensor_crop(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -887,12 +1208,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.width, serializer);
     sse_encode_u_32(self.height, serializer);
     sse_encode_list_prim_u_8_strict(self.rgba, serializer);
+    sse_encode_list_prim_i_16_strict(self.y16, serializer);
+    sse_encode_display_window(self.displayWindow, serializer);
+    sse_encode_palette(self.palette, serializer);
+    sse_encode_bool(self.contrastLocked, serializer);
     sse_encode_i_16(self.minY16, serializer);
     sse_encode_i_16(self.maxY16, serializer);
     sse_encode_opt_String(self.reportedRange, serializer);
     sse_encode_opt_box_autoadd_u_16(self.shutterFlags, serializer);
     sse_encode_bool(self.stuck, serializer);
     sse_encode_bool(self.telemetryAvailable, serializer);
+  }
+
+  @protected
+  void sse_encode_preview_options(
+    PreviewOptions self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_palette(self.palette, serializer);
+    sse_encode_bool(self.minSpan, serializer);
+    sse_encode_opt_box_autoadd_sensor_crop(self.crop, serializer);
+    sse_encode_opt_box_autoadd_display_window(self.locked, serializer);
+  }
+
+  @protected
+  void sse_encode_sensor_crop(SensorCrop self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.left, serializer);
+    sse_encode_u_32(self.top, serializer);
+    sse_encode_u_32(self.right, serializer);
+    sse_encode_u_32(self.bottom, serializer);
   }
 
   @protected

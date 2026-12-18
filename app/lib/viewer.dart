@@ -242,7 +242,10 @@ class _ThermalViewerState extends State<ThermalViewer> {
     });
     await _runControl(
       id,
-      () => widget.backend.setPreviewOptions(id, palette, minSpan),
+      () => widget.backend.setDisplayOptions(
+        id,
+        PreviewOptions(palette: palette, minSpan: minSpan),
+      ),
     );
   }
 
@@ -274,7 +277,8 @@ class _ThermalViewerState extends State<ThermalViewer> {
     Palette.hot => 'Hot',
     Palette.jet => 'Jet',
     Palette.turbo => 'Turbo',
-    Palette.gray => 'Gray',
+    Palette.gray => 'White-Hot',
+    Palette.blackHot => 'Black-Hot',
   };
 
   @override

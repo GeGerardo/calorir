@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'src/rust/api/camera.dart' as native;
 
 abstract interface class CameraBackend {
@@ -5,7 +7,8 @@ abstract interface class CameraBackend {
   Future<void> disconnect(int id);
   Future<native.CameraSnapshot> poll(int id);
   Future<void> command(int id, native.CameraCommand command);
-  Future<void> setPreviewOptions(int id, native.Palette palette, bool minSpan);
+  Future<void> setDisplayOptions(int id, native.PreviewOptions options);
+  Future<Uint8List> paletteLut(native.Palette palette);
 }
 
 class RustCameraBackend implements CameraBackend {
@@ -27,13 +30,10 @@ class RustCameraBackend implements CameraBackend {
       native.sendCommand(sessionId: id, command: command);
 
   @override
-  Future<void> setPreviewOptions(
-    int id,
-    native.Palette palette,
-    bool minSpan,
-  ) => native.setPreviewOptions(
-    sessionId: id,
-    palette: palette,
-    minSpan: minSpan,
-  );
+  Future<void> setDisplayOptions(int id, native.PreviewOptions options) =>
+      native.setDisplayOptions(sessionId: id, options: options);
+
+  @override
+  Future<Uint8List> paletteLut(native.Palette palette) =>
+      native.paletteLut(palette: palette);
 }

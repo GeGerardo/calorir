@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -71,8 +72,11 @@ class FakeCamera implements CameraBackend {
   }
 
   @override
-  Future<void> setPreviewOptions(int id, Palette palette, bool minSpan) async =>
-      options.add((palette, minSpan));
+  Future<void> setDisplayOptions(int id, PreviewOptions next) async =>
+      options.add((next.palette, next.minSpan));
+
+  @override
+  Future<Uint8List> paletteLut(Palette palette) async => Uint8List(1024);
 }
 
 void main() {
@@ -206,6 +210,10 @@ void main() {
         width: 2,
         height: 2,
         rgba: Uint8List.fromList(List.filled(16, 255)),
+        y16: Int16List.fromList([-50, 0, 0, 10]),
+        displayWindow: const DisplayWindow(low: -50, high: 10),
+        palette: Palette.inferno,
+        contrastLocked: false,
         minY16: -50,
         maxY16: 10,
         reportedRange: 'Low',
