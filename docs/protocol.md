@@ -2,6 +2,13 @@
 
 USB bulk protocol specification for Guide Sensmart MobIR 3.0 thermal camera modules (`ZC23A` / `ZC23B` / `ZC23C`).
 
+Streaming and telemetry were checked on a MobIR 3.0 ES2 (`ZC23A`). The MobIR
+3.0 ES2+ (`ZC23B`) and ES1 (`ZC23C`) frame layouts still need hardware checks.
+The [ES2 test capture](../tests/fixtures/zc23a_shutter_range.npz) comes from one
+camera and had its serial number removed. Use it to check frame parsing,
+signed sensor counts, and reported shutter and range status. It does not
+contain the factory calibration data or establish a conversion to Celsius.
+
 ## 1. USB Device Identity & Descriptors
 
 | Field | Value |

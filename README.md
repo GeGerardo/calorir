@@ -320,10 +320,26 @@ Compare FPS and the longest gap with the expected cadence, since zero parser
 drops can still accompany skips or stalls. On an error exit after at least one
 frame, `since_last_frame` reports the elapsed time since the last frame.
 
+## Help test a camera
+
+Reports from MobIR 3.0 ES1 and ES2+ owners are especially useful. Linux camera
+checks and macOS viewer or Python capture checks are also welcome. If you can
+run the [Rust probe](#rust-cli-probe), try a 30-second capture from `rust/`:
+
+```powershell
+cargo run --release --locked -p mobir3-usb --bin mobir3-probe -- --duration 30 --discard-initial
+```
+
+Open a [hardware report](https://github.com/GeGerardo/mobir3-usb/issues/new?template=hardware-report.md)
+with your camera model, system version, and the probe output or error. Remove
+any serial numbers before posting. If a frame sample would help, ask in the
+issue how to prepare it. Keep original captures and factory calibration exports
+out of public reports.
+
 ## Documentation and License
 
 - [Camera specifications](docs/camera-specs.md) — manufacturer specifications for ES2 and ES2+.
 - [USB protocol](docs/protocol.md) — endpoints, framing, CRC-32, commands, and frame layouts.
-- [Roadmap](docs/roadmap.md) — cross-platform app and radiometry work.
+- [Roadmap](docs/roadmap.md) — preview downloads, image quality, calibration, and working with other projects.
 
 Copyright © 2026. Licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE).

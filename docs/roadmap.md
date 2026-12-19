@@ -1,10 +1,60 @@
-# Cross-platform app roadmap
+# Project roadmap
 
-Finish the Python library and tooling first. Keep Python and NumPy for protocol
-and calibration research. `Thermometer.to_celsius(frame)` and temperature
-overlays depend on physical reference measurements that establish a valid
-conversion and its range. The existing viewer can display raw thermal counts in
-the meantime.
+## Work with other thermal camera projects
+
+Keep `mobir3-usb` independent under Apache 2.0. LibreTherm's own code and trained
+models come with [noncommercial terms](https://github.com/delphicchen/LibreTherm/blob/main/LICENSE).
+A merge would tie the combined viewer to those terms. Keeping the driver here
+lets other projects use it without taking on our viewer or needing a camera
+manufacturer's software kit. Keep Python and NumPy available for protocol and
+calibration research.
+
+Share the [MobIR 3.0 protocol notes](protocol.md) and the checked-in frame
+sample now. Another project can reuse the driver or write its own using the
+same notes and sample. The verified streaming work covers the MobIR 3.0 ES2;
+temperature conversion is still unverified. LibreTherm's current MobIR 2S and
+2T support is for a different camera family. A note to its maintainer can ask
+about interest in the ES2 today. Its temperature features would still need a
+verified conversion for the ES2.
+
+## Make the viewer easier to try
+
+Prepare preview downloads for Windows and 64-bit Android while image quality and
+calibration work continue. Label them clearly: the preview shows raw sensor
+counts, and temperature readings in degrees Celsius are unavailable.
+
+- **Windows:** Package the viewer and its required files in a zip archive. Test
+  it on a machine without the build tools. Document how to select Interface 0
+  in Zadig and how to restore the previous driver. Verify both steps on Windows
+  before publishing those instructions.
+- **Android:** Provide an installable preview for phones with 64-bit ARM
+  processors. Choose the application identifier and signing key before promising
+  that users can install later versions over the preview. Changing either may
+  require a separate install or an uninstall.
+- **Hardware reports:** Ask testers for the camera model, system version, and
+  probe output. Reports from MobIR 3.0 ES1 and ES2+ owners and from Linux users
+  are especially useful. On macOS, the Rust probe has been tested on an ES2;
+  live checks of the viewer and Python capture are still welcome.
+
+## Calibrate temperature readings
+
+Start with the ES2 in its Low range. Warm up the camera and run the existing
+experiment. Check the readings against measured targets that were left out of
+the fit, and see whether they drift over time or change after the shutter runs.
+Set a time limit for investigating the factory calibration data before starting
+that work. Review the results before moving on to High or other models.
+
+- If the factory conversion can be verified, document the formula, the inputs
+  it uses, and the temperatures and camera models it was checked against. Check
+  it on another unit before claiming it works generally.
+- If the factory conversion remains unclear, publish a per-camera calibration
+  procedure only if it passes the reference checks. State the tested range and
+  conditions. If it fails, record the results and keep the viewer in raw counts.
+
+Use synthetic calibration examples and deliberately selected frame samples with
+device identifiers removed. Keep the original captures and each camera's
+factory calibration files out of the repository. Add temperature readouts only
+after the conversion has passed physical reference checks for their intended use.
 
 ## Rust core and Flutter app
 
@@ -73,19 +123,21 @@ models and don't establish which controls appear on the ES2.
   backgrounding on hardware. Desktop video is a separate follow-up: compare
   Windows Media Foundation, an FFmpeg dependency, and MJPEG/AVI.
 
-## Later: thermal image quality
+## Next viewer work: thermal image quality
 
 The ES2/Galaxy S10+ screenshots show smoother gradients, more visible shadow
 detail, and clearer toes and fabric edges in FocusIR. The apps were captured at
 different times, and the screenshots do not establish FocusIR's processing or
-the state of its SR toggle. Compare a fixed scene with matched view and palette,
-and use recorded Y16 frames to isolate changes in our renderer. Start with
+whether its super-resolution option was on. Compare a fixed scene with matched
+view and palette, and use recorded Y16 frames to isolate changes in our
+renderer. Start with
 highlight/shadow roll-off and steadier auto contrast. Then evaluate edge-aware
 denoising, motion-aware temporal filtering, and detail enhancement before trying
 2× display upscaling or an Ironbow-style palette. Investigate column correction
 only if repeatable striping is measurable; the `guogai` export is unverified.
 Keep raw Y16 unchanged, offer a baseline preview for comparison, and measure
-FPS, preview skips, and motion artifacts on the phone before changing defaults.
+frame rate, preview skips, and motion artifacts on the phone before changing
+defaults.
 
 ## Later: generic app name and multi-camera support
 
