@@ -139,6 +139,51 @@ Keep raw Y16 unchanged, offer a baseline preview for comparison, and measure
 frame rate, preview skips, and motion artifacts on the phone before changing
 defaults.
 
+### Record the ES2 baseline
+
+Warm up the ES2 on USB and close any other app using it. Keep the camera propped
+in the same position for the static checks. For the FocusIR comparison, use a
+steady scene, switch apps or hosts promptly, match framing and use White-Hot in
+both apps if available. Note any difference in warm-up, shutter timing, or
+super-resolution settings. Put the reference screenshots in `captures/` too.
+
+From the repository root, run these commands with the camera connected to the
+PC. `uv sync --locked` installs the headless capture dependencies.
+
+```powershell
+uv run --locked python scripts/capture_y16_sequence.py static.npz --duration 12
+uv run --locked python scripts/capture_y16_sequence.py uniform.npz --duration 30 --shutter-at 15
+uv run --locked python scripts/capture_y16_sequence.py high-contrast.npz --duration 12
+uv run --locked python scripts/capture_y16_sequence.py motion.npz --duration 12
+```
+
+- **Static:** Choose a scene with both edges and subtle thermal gradients.
+- **Uniform:** Fill the frame with a matte wall or similar uniform target, and
+  hold still across the shutter. Use the two settled portions to compare noise
+  and repeatable column bias before trying detail enhancement.
+- **High contrast:** Keep a warm object and a cool, textured area in frame.
+- **Motion:** Move a warm object or hand across the scene, then pan slowly so
+  the capture includes motion with both fixed and moving framing.
+
+Each command saves a new archive under the ignored `captures/` directory.
+Expect roughly 30 FPS during steady streaming and no steady parser
+resynchronization; a shutter can affect the reported maximum gap. Add
+`--warmup-seconds` and `--seconds-since-shutter` when you can estimate those
+times at capture start. `numpy.load()` reads the native signed `int16` frames
+(`y16`), host receipt times relative to the first sample (`timestamps`, in
+seconds), and per-frame `measure_range` and `shutter_flags` (`-1` if unknown).
+`shutter_command` is the relative host time the command was sent; use the
+telemetry to identify the actual transition. Unrecorded times are `NaN`.
+No USB serial, raw headers, or parameter lines are saved.
+
+Replay identical frames through the current renderer and each candidate.
+Compare spatial column bias and temporal noise on the uniform clip, retained
+detail and edge width on the static and high-contrast clips, and contrast
+flicker and visible trails on the motion clip. Advance a candidate only if it
+improves its target metric without visibly worsening stripes, edges, or motion.
+Use the FocusIR image as a visual reference and repeat the final A/B on the
+Galaxy S10+ while checking camera and preview FPS, frame gaps, and skips.
+
 ## Later: multi-camera support
 
 CalorIR is the viewer and project name. Keep the MobIR Rust crates and Python
