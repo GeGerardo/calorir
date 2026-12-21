@@ -349,4 +349,7 @@ out of public reports.
 - [Roadmap](docs/roadmap.md) — preview downloads, image quality, calibration, and working with other projects.
 
 Copyright © 2026. Project source is licensed under the [Mozilla Public License 2.0](LICENSE).
+Earlier revisions retain the license in their own `LICENSE` file: Apache-2.0
+from `6fa5955` through `88ed8a1`, and MIT before that switch.
 See the [third-party notices](app/THIRD_PARTY_NOTICES.md) for the preview palettes.
+The app also includes these notices under **Licenses** on the connection screen.

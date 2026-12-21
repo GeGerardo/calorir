@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'android_camera_backend.dart';
@@ -11,6 +13,13 @@ import 'viewer.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    for (final asset in ['THIRD_PARTY_NOTICES.md', 'LICENSE.Apache-2.0']) {
+      yield LicenseEntryWithLineBreaks([
+        'CalorIR preview palettes',
+      ], await rootBundle.loadString(asset));
+    }
+  });
   await RustLib.init();
   final backend = Platform.isAndroid
       ? AndroidCameraBackend()

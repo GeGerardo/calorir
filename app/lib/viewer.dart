@@ -931,6 +931,15 @@ class _ThermalViewerState extends State<ThermalViewer> {
                   const SizedBox(height: 8),
                   _captureMessage(notice.message),
                 ],
+                if (!busy)
+                  TextButton(
+                    onPressed: () => showLicensePage(
+                      context: context,
+                      applicationName: 'CalorIR',
+                      applicationLegalese: 'MPL-2.0 source: https://github.com/GeGerardo/calorir',
+                    ),
+                    child: const Text('Licenses'),
+                  ),
               ],
             ),
           ),

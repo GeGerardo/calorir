@@ -20,3 +20,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - THIRD_PARTY_NOTICES.md
+    - LICENSE.Apache-2.0

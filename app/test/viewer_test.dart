@@ -152,6 +152,17 @@ void main() {
       return null;
     });
   });
+
+  testWidgets('opens the licenses page from the connection screen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(Mobir3App(backend: FakeCamera()));
+    await tester.tap(find.text('Licenses'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('MPL-2.0 source:'), findsOneWidget);
+  });
+
   testWidgets('shows the USB error message without the platform wrapper', (
     tester,
   ) async {
