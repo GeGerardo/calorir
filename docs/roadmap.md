@@ -1,145 +1,77 @@
-# Project roadmap
+# CalorIR roadmap
 
-## Work with other thermal camera projects
+CalorIR is an open-source thermal camera viewer. The MobIR 3.0 ES2 is the
+first camera tested with it. The viewer shows raw sensor counts today;
+temperature readings in °C still need calibration.
 
-Keep CalorIR independent under MPL-2.0. LibreTherm's own code and trained
-models come with [noncommercial terms](https://github.com/delphicchen/LibreTherm/blob/main/LICENSE).
-A merge would tie the combined viewer to those terms. Keeping the driver here
-lets other projects use it without taking on our viewer or needing a camera
-manufacturer's software kit. Keep Python and NumPy available for protocol and
-calibration research.
+## Done
 
-Share the [MobIR 3.0 protocol notes](protocol.md) and the checked-in frame
-sample now. Another project can reuse the driver or write its own using the
-same notes and sample. The verified streaming work covers the MobIR 3.0 ES2;
-temperature conversion is still unverified. LibreTherm's current MobIR 2S and
-2T support is for a different camera family. A note to its maintainer can ask
-about interest in the ES2 today. Its temperature features would still need a
-verified conversion for the ES2.
+- [x] Document the MobIR 3.0 [USB protocol](protocol.md) and publish a
+  [scrubbed ES2 sample](../tests/fixtures/zc23a_shutter_range.npz).
+- [x] Build the Python tools and Rust driver. Test the Rust probe with an ES2
+  on Windows and macOS.
+- [x] Get the live viewer working on Windows and the Galaxy S10+, with shutter
+  and range controls, zoom, rotation, palettes, and reconnect.
+- [x] Save PNG photos with matching raw frames on Windows and Android, and
+  record MP4 video on Android.
+- [x] Add a [raw sequence recorder](../scripts/capture_y16_sequence.py) for
+  image-quality experiments.
 
-## Make the viewer easier to try
+## Next: improve image quality
 
-Prepare preview downloads for Windows and 64-bit Android while image quality and
-calibration work continue. Label them clearly: the preview shows raw sensor
-counts, and temperature readings in degrees Celsius are unavailable.
+- [x] Compare FocusIR and the current CalorIR rendering on the same raw stills.
+- [ ] Record four full-rate ES2 clips: static, uniform with a shutter event,
+  high contrast, and motion. Measure noise and repeatable column stripes.
+- [ ] Try gentler highlight and shadow roll-off, then steadier auto contrast.
+  Keep the current preview available for comparison and preserve raw Y16 files
+  and marker readings.
+- [ ] If needed, test denoising, sharpening, and better scaling. Check for
+  stripes and motion trails before keeping any change.
+- [ ] Compare the results on the Galaxy S10+ while streaming and recording.
+  Check frame rate, gaps, and skipped previews before changing the defaults.
 
-- **Windows:** Package the viewer and its required files in a zip archive. Test
-  it on a machine without the build tools. Document how to select Interface 0
-  in Zadig and how to restore the previous driver. Verify both steps on Windows
-  before publishing those instructions.
-- **Android:** Provide an installable preview for phones with 64-bit ARM
-  processors. Choose the application identifier and signing key before promising
-  that users can install later versions over the preview. Changing either may
-  require a separate install or an uninstall.
-- **Hardware reports:** Ask testers for the camera model, system version, and
-  probe output. Reports from MobIR 3.0 ES1 and ES2+ owners and from Linux users
-  are especially useful. On macOS, the Rust probe has been tested on an ES2;
-  live checks of the viewer and Python capture are still welcome.
+## Make CalorIR easier to try
 
-## Calibrate temperature readings
+- [ ] Publish a Windows preview ZIP. Test it on a PC without development tools
+  and verify how to install and restore the Interface 0 driver with Zadig.
+- [ ] Publish an ARM64 Android preview. Keep `com.gegerardo.calorir` and choose
+  a signing key before promising in-place upgrades.
+- [ ] Test the ES2 viewer on Linux and macOS, and the Python capture tool on
+  both. Invite [hardware reports](../README.md#help-test-a-camera).
 
-Start with the ES2 in its Low range. Warm up the camera and run the existing
-experiment. Check the readings against measured targets that were left out of
-the fit, and see whether they drift over time or change after the shutter runs.
-Set a time limit for investigating the factory calibration data before starting
-that work. Review the results before moving on to High or other models.
+## Add cameras and work with other projects
 
-- If the factory conversion can be verified, document the formula, the inputs
-  it uses, and the temperatures and camera models it was checked against. Check
-  it on another unit before claiming it works generally.
-- If the factory conversion remains unclear, publish a per-camera calibration
-  procedure only if it passes the reference checks. State the tested range and
-  conditions. If it fails, record the results and keep the viewer in raw counts.
+- [ ] Test the MobIR 3.0 ES1 and ES2+ on real hardware. Check frame parsing,
+  controls, and reconnect. Verify the ES2+ visible feed before promising fusion.
+- [ ] Try a camera from a different family. Use what we learn to design a
+  shared camera interface, while keeping the MobIR driver model-specific.
+- [ ] Revisit [LibreTherm](https://github.com/delphicchen/LibreTherm) later. Ask
+  whether its maintainer wants MobIR 3.0 support, then explore reusing the driver
+  or writing a LibreTherm driver from our protocol notes and scrubbed sample.
+  Its MobIR 2S and 2T support is for a different camera family. Keep CalorIR
+  independent under MPL-2.0 and check license compatibility before sharing code.
 
-Use synthetic calibration examples and deliberately selected frame samples with
-device identifiers removed. Keep the original captures and each camera's
-factory calibration files out of the repository. Add temperature readouts only
-after the conversion has passed physical reference checks for their intended use.
+## Add temperature readings
 
-## Rust core and Flutter app
+- [ ] Start with the ES2 in Low range. Fit against two independently measured
+  matte targets and check two temperatures left out of the fit. Repeat after
+  the camera warms up and after a shutter cycle. Use FocusIR as a comparison.
+- [ ] Time-box the factory calibration investigation. If a per-camera fit is
+  the only method that passes, document the tested range and conditions.
+- [ ] Verify on another unit before claiming general accuracy. Add °C readouts,
+  temperature bands, and alarms once their intended use is validated.
 
-1. Port the verified command framing, frame parser, and telemetry to a Rust
-   library with no USB or UI dependencies. Use [the protocol specification](protocol.md)
-   and [the captured ZC23A fixture](../tests/fixtures/zc23a_shutter_range.npz)
-   to check parity with Python, including signed Y16, arbitrary USB chunk
-   boundaries, resynchronization, and reported range and shutter status.
-2. Prototype live capture with `nusb` on Windows, Linux, and macOS. Verify the
-   actual camera on each OS before claiming support. Windows still needs WinUSB
-   on Interface 0, Linux needs user access to the device, and macOS needs a
-   hardware check for whether the app can claim the required interface.
-3. Use Flutter for the shared app UI and evaluate `flutter_rust_bridge` for
-   calling into Rust. Start with a live raw-count preview, shutter, and range
-   controls; test sustained streaming and unplug/replug before expanding the UI.
-4. On Android, use Kotlin `UsbManager` for USB Host permission and file
-   descriptor acquisition. Reuse the Rust `nusb` transport, parser, and Flutter
-   preview. Verify sustained streaming, controls, and reconnect on a physical
-   Android device before claiming support.
-5. The outdoor viewer adds a preview-first layout, collapsible controls and
-   diagnostics, manual rotation, Android display-rotation tracking, zoom and
-   pan, and outdoor contrast and marker tools. Validate the image orientation
-   with a known upright target in portrait and both landscape directions. Compare
-   full-frame auto contrast, visible-crop auto contrast, and lock while panning
-   outdoors before changing the default.
+## Explore later
 
-## FocusIR ideas for the viewer
+- [ ] Compare approaches for desktop video recording.
+- [ ] Explore phone-camera picture-in-picture and additional palettes.
+- [ ] Check whether iOS can access the camera through an authorized accessory
+  connection. Verify on hardware before promising iOS support.
 
-The installed FocusIR V3.1.13 APK contains resources for center and high/low
-markers, zoom buttons, rotation, a palette chooser, stills/video, picture-in-picture,
-and temperature-based isotherms and alarms. The resources cover multiple camera
-models and don't establish which controls appear on the ES2.
+## Record the ES2 baseline
 
-- **Outdoor viewer:** The viewer has a zoom multiplier and one-tap reset,
-  White-Hot and Black-Hot with colour ramp previews, and optional center and
-  relative high/low Y16 markers aligned with the visible crop.
-- **After radiometry:** calibrated center/spot readings, upper/lower or band
-  isotherms, and threshold alarms. An earlier hot-highlight palette can operate
-  on relative display intensity. ES2 picture-in-picture would use the phone
-  camera; built-in visible/IR fusion needs separate ES2+ hardware validation.
-
-## Step 5.5 polish and capture
-
-- **Orientation:** On the directly mounted ES2/Galaxy S10+ setup the feed
-  starts 90° clockwise; three clockwise taps made it upright. Use a 90°
-  counterclockwise Android default for the verified setup, retain manual
-  rotation and the fixed-mount option, and keep the desktop default unchanged.
-  Verify an upright target from a fresh launch in portrait and both landscapes.
-- **Markers:** Start with updates around four times per second while streaming
-  and refresh immediately when the view or marker selection changes. Use
-  tabular digits and keep the extrema from jumping between nearly equal
-  pixels; reset on shutter and range changes or when the tracked pixel leaves
-  the crop. Keep readouts labeled as Y16 counts and tune on hardware.
-- **Palette guidance:** Put short, touch-discoverable use cases beside the
-  existing ramp previews. For example, White-Hot is useful for finding warm
-  objects on a cool background, Black-Hot reverses that visual emphasis, and
-  Inferno makes warm areas stand out in mixed scenes. Evaluate descriptions
-  against the actual ramps and avoid implying calibrated temperature.
-- **Photos:** Save a rendered PNG with the corresponding full native frame's
-  signed Y16 as a separate file. Keep the two tied to the same frame, and make
-  it clear that the PNG reflects the viewer settings. Prefer MediaStore for
-  Android gallery images (Android 10+) and the user's Pictures folder on
-  Windows; choose a compatible save path for older Android versions and raw data.
-- **Video:** The Android recorder uses MediaCodec and MediaMuxer for H.264 MP4.
-  Verify playback, dropped frames, and finalization on disconnect and
-  backgrounding on hardware. Desktop video is a separate follow-up: compare
-  Windows Media Foundation, an FFmpeg dependency, and MJPEG/AVI.
-
-## Next viewer work: thermal image quality
-
-The ES2/Galaxy S10+ screenshots show smoother gradients, more visible shadow
-detail, and clearer toes and fabric edges in FocusIR. The apps were captured at
-different times, and the screenshots do not establish FocusIR's processing or
-whether its super-resolution option was on. Compare a fixed scene with matched
-view and palette, and use recorded Y16 frames to isolate changes in our
-renderer. Start with
-highlight/shadow roll-off and steadier auto contrast. Then evaluate edge-aware
-denoising, motion-aware temporal filtering, and detail enhancement before trying
-2× display upscaling or an Ironbow-style palette. Investigate column correction
-only if repeatable striping is measurable; the `guogai` export is unverified.
-Keep raw Y16 unchanged, offer a baseline preview for comparison, and measure
-frame rate, preview skips, and motion artifacts on the phone before changing
-defaults.
-
-### Record the ES2 baseline
+<details>
+<summary>Capture commands and verification notes</summary>
 
 Warm up the ES2 on USB and close any other app using it. Keep the camera propped
 in the same position for the static checks. For the FocusIR comparison, use a
@@ -187,17 +119,4 @@ improves its target metric without visibly worsening stripes, edges, or motion.
 Use the FocusIR image as a visual reference and repeat the final A/B on the
 Galaxy S10+ while checking camera and preview FPS, frame gaps, and skips.
 
-## Later: multi-camera support
-
-CalorIR is the viewer and project name. Keep the MobIR Rust crates and Python
-package model-specific. Add a shared camera interface when a second driver
-exposes what needs to be common, including capability differences. CalorIR uses
-`com.gegerardo.calorir` on Android; choose a signing key before promising
-in-place upgrades for public preview APKs.
-
-**iOS is exploratory.** Flutter can build an iOS UI, but ordinary App Store
-apps do not have a general-purpose USB bulk API. Investigate whether the camera
-exposes an authorized External Accessory session, which may require Guide
-Sensmart's cooperation through Apple's MFi program. Verify the protocol and
-authorization on hardware before committing to direct USB support or App Store
-distribution. Sideloading does not establish that the camera is accessible.
+</details>
