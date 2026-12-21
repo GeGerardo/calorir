@@ -21,7 +21,7 @@ String captureStem() {
   return 'mobir3_${time}_$suffix';
 }
 
-const androidCaptureChannel = MethodChannel('mobir3_usb/capture');
+const androidCaptureChannel = MethodChannel('calorir/capture');
 
 class AndroidCaptureStore implements CaptureStore {
   const AndroidCaptureStore();
@@ -40,7 +40,7 @@ class AndroidCaptureStore implements CaptureStore {
 class WindowsCaptureStore implements CaptureStore {
   const WindowsCaptureStore({this.directory, this.createStem = captureStem});
 
-  static const _paths = MethodChannel('mobir3_usb/desktop_paths');
+  static const _paths = MethodChannel('calorir/desktop_paths');
   final Directory? directory;
   final String Function() createStem;
 
@@ -49,7 +49,7 @@ class WindowsCaptureStore implements CaptureStore {
     final folder =
         directory ??
         Directory(
-          '${(await _paths.invokeMethod<String>('pictures'))!}\\MobIR3',
+          '${(await _paths.invokeMethod<String>('pictures'))!}\\CalorIR',
         );
     await folder.create(recursive: true);
     final stem = createStem();

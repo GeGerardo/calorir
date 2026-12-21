@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobir3_viewer/android_camera_backend.dart';
-import 'package:mobir3_viewer/src/rust/api/camera.dart';
+import 'package:calorir/android_camera_backend.dart';
+import 'package:calorir/src/rust/api/camera.dart';
 
 import 'viewer_test.dart' show FakeCamera;
 

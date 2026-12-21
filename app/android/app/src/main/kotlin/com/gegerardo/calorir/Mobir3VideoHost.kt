@@ -1,4 +1,4 @@
-package com.gegerardo.mobir3_viewer
+package com.gegerardo.calorir
 
 import android.content.Context
 import android.os.Handler
@@ -10,7 +10,7 @@ import java.util.concurrent.Executors
 
 internal class Mobir3VideoHost(private val context: Context, messenger: BinaryMessenger) {
     private val channel = MethodChannel(
-        messenger, "mobir3_usb/video", StandardMethodCodec.INSTANCE,
+        messenger, "calorir/video", StandardMethodCodec.INSTANCE,
         messenger.makeBackgroundTaskQueue(),
     )
     private val main = Handler(Looper.getMainLooper())

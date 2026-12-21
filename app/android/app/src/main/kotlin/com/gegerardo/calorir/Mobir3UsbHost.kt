@@ -1,4 +1,4 @@
-package com.gegerardo.mobir3_viewer
+package com.gegerardo.calorir
 
 import android.app.Activity
 import android.app.PendingIntent
@@ -20,7 +20,7 @@ import java.util.UUID
 
 internal class Mobir3UsbHost(private val activity: Activity, messenger: BinaryMessenger) {
     private val usb = activity.getSystemService(Context.USB_SERVICE) as UsbManager
-    private val channel = MethodChannel(messenger, "mobir3_usb/android_usb")
+    private val channel = MethodChannel(messenger, "calorir/android_usb")
     private val handler = Handler(Looper.getMainLooper())
     private val permissionAction = "${activity.packageName}.USB_PERMISSION"
     private var pending: PermissionRequest? = null

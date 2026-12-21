@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobir3_viewer/camera_backend.dart';
-import 'package:mobir3_viewer/capture_store.dart';
-import 'package:mobir3_viewer/main.dart';
-import 'package:mobir3_viewer/src/rust/api/camera.dart';
-import 'package:mobir3_viewer/thermal_canvas.dart';
+import 'package:calorir/camera_backend.dart';
+import 'package:calorir/capture_store.dart';
+import 'package:calorir/main.dart';
+import 'package:calorir/src/rust/api/camera.dart';
+import 'package:calorir/thermal_canvas.dart';
 
 class FakeCamera implements CameraBackend {
   var connections = 0;
@@ -138,8 +138,8 @@ Future<void> deliverFrame(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const display = MethodChannel('mobir3_usb/display_rotation');
-  const bars = MethodChannel('mobir3_usb/viewfinder');
+  const display = MethodChannel('calorir/display_rotation');
+  const bars = MethodChannel('calorir/viewfinder');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final barUpdates = <bool>[];

@@ -42,7 +42,7 @@ class Mobir3App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'MobIR 3.0 Thermal Viewer',
+    title: 'CalorIR',
     theme: ThemeData(
       colorSchemeSeed: const Color(0xffffb75e),
       brightness: Brightness.dark,

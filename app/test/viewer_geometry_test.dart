@@ -2,9 +2,9 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobir3_viewer/src/rust/api/camera.dart';
-import 'package:mobir3_viewer/thermal_markers.dart';
-import 'package:mobir3_viewer/viewer_geometry.dart';
+import 'package:calorir/src/rust/api/camera.dart';
+import 'package:calorir/thermal_markers.dart';
+import 'package:calorir/viewer_geometry.dart';
 
 void main() {
   const sensor = Size(256, 192);

@@ -887,7 +887,7 @@ class _ThermalViewerState extends State<ThermalViewer> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'MobIR 3.0',
+                  'CalorIR',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 4),

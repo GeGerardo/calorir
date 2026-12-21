@@ -20,7 +20,7 @@ class AndroidVideoRecorder implements VideoRecorder {
     });
   }
 
-  static const _channel = MethodChannel('mobir3_usb/video');
+  static const _channel = MethodChannel('calorir/video');
   final _outcomes = StreamController<VideoOutcome>.broadcast();
 
   @override

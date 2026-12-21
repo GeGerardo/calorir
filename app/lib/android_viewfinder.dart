@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
-const _display = EventChannel('mobir3_usb/display_rotation');
-const _systemBars = MethodChannel('mobir3_usb/viewfinder');
+const _display = EventChannel('calorir/display_rotation');
+const _systemBars = MethodChannel('calorir/viewfinder');
 
 Stream<int> get androidDisplayTurns => _display
     .receiveBroadcastStream()

@@ -31,7 +31,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   // The messenger retains the handler for the lifetime of the engine.
   flutter::MethodChannel<flutter::EncodableValue> paths(
-      flutter_controller_->engine()->messenger(), "mobir3_usb/desktop_paths",
+      flutter_controller_->engine()->messenger(), "calorir/desktop_paths",
       &flutter::StandardMethodCodec::GetInstance());
   paths.SetMethodCallHandler([](const auto& call, auto result) {
     if (call.method_name() != "pictures") {

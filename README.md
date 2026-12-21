@@ -1,4 +1,4 @@
-# mobir3-usb
+# CalorIR
 
 A Flutter thermal viewer and Rust USB driver for Guide Sensmart MobIR
 3.0 USB-C cameras (`0525:A4A0`). The project also includes a headless Python
@@ -47,8 +47,12 @@ C++** workload, including **C++ CMake tools for Windows**. From the repository r
 cd app
 flutter pub get --enforce-lockfile
 flutter build windows --no-pub
-.\build\windows\x64\runner\Release\mobir3_viewer.exe
+.\build\windows\x64\runner\Release\calorir.exe
 ```
+
+If you built the old `mobir3_viewer.exe` in this checkout, run `flutter clean`
+once from `app/` before following the build commands. This clears cached CMake
+references to the previous target name.
 
 Close other apps using the camera and click **Connect**. If the camera is
 unplugged during capture, plug it back in and click **Reconnect**.
@@ -95,15 +99,15 @@ frame gap, preview skips, and parser resynchronization counters.
 the current image rotation. The PNG shows the full thermal image at 3× scale
 without zoom or overlays. The matching `.npy` file stores full-resolution,
 unrotated signed 16-bit counts in sensor row order; load it with `numpy.load()`.
-Windows saves both files in `Pictures/MobIR3`. On Android 10 and later, the PNG
-appears in the gallery under `Pictures/MobIR3` and the raw file is in
-`Download/MobIR3`. On Android 7–9, both files go to the app's external
-`Pictures/MobIR3` directory, outside the gallery, and are removed on uninstall.
+Windows saves both files in `Pictures/CalorIR`. On Android 10 and later, the PNG
+appears in the gallery under `Pictures/CalorIR` and the raw file is in
+`Download/CalorIR`. On Android 7–9, both files go to the app's external
+`Pictures/CalorIR` directory, outside the gallery, and are removed on uninstall.
 
 Android video records the full thermal image without sound or overlays, using
 the preview's palette and contrast. The image angle is fixed at the start of
-each clip. Stop recording to save to `Movies/MobIR3`; Android 7–9 uses the
-app's external `Movies/MobIR3` instead. Disconnecting, unplugging the camera,
+each clip. Stop recording to save to `Movies/CalorIR`; Android 7–9 uses the
+app's external `Movies/CalorIR` instead. Disconnecting, unplugging the camera,
 or sending the app to the background also stops and saves. If encoding falls
 behind, the viewer skips recording frames to keep the preview responsive and
 reports how many frames delivered to the preview were skipped by the recording
@@ -204,9 +208,11 @@ flutter pub get --enforce-lockfile
 flutter build apk --release --target-platform android-arm64 --no-pub
 ```
 
-The release-mode APK uses local debug signing for testing. On Android 11 or later,
-enable **Wireless debugging** and pair once to keep `adb` available while the ES2
-uses the phone's USB-C port. Put the phone and computer on the same network:
+The release-mode APK uses local debug signing for testing. CalorIR uses
+`com.gegerardo.calorir` and installs separately from the old MobIR 3.0 viewer.
+On Android 11 or later, enable **Wireless debugging** and pair once to keep
+`adb` available while the ES2 uses the phone's USB-C port. Put the phone and
+computer on the same network:
 
 ```powershell
 adb pair PHONE_IP:PAIRING_PORT
@@ -330,7 +336,7 @@ run the [Rust probe](#rust-cli-probe), try a 30-second capture from `rust/`:
 cargo run --release --locked -p mobir3-usb --bin mobir3-probe -- --duration 30 --discard-initial
 ```
 
-Open a [hardware report](https://github.com/GeGerardo/mobir3-usb/issues/new?template=hardware-report.md)
+Open a [hardware report](https://github.com/GeGerardo/calorir/issues/new?template=hardware-report.md)
 with your camera model, system version, and the probe output or error. Remove
 any serial numbers before posting. If a frame sample would help, ask in the
 issue how to prepare it. Keep original captures and factory calibration exports

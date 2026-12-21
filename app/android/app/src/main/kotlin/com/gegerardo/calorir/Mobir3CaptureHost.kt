@@ -1,4 +1,4 @@
-package com.gegerardo.mobir3_viewer
+package com.gegerardo.calorir
 
 import android.content.ContentValues
 import android.content.Context
@@ -13,7 +13,7 @@ import java.io.File
 
 internal class Mobir3CaptureHost(private val context: Context, messenger: BinaryMessenger) {
     private val channel = MethodChannel(
-        messenger, "mobir3_usb/capture", StandardMethodCodec.INSTANCE,
+        messenger, "calorir/capture", StandardMethodCodec.INSTANCE,
         messenger.makeBackgroundTaskQueue(),
     )
 
@@ -51,7 +51,7 @@ internal class Mobir3CaptureHost(private val context: Context, messenger: Binary
                 created.forEach { it.delete() }
                 throw error
             }
-            return "App storage: Pictures/MobIR3 (not in Gallery)"
+            return "App storage: Pictures/CalorIR (not in Gallery)"
         }
 
         val resolver = context.contentResolver
@@ -72,7 +72,7 @@ internal class Mobir3CaptureHost(private val context: Context, messenger: Binary
             pending.forEach { runCatching { resolver.delete(it, null, null) } }
             throw error
         }
-        return "Pictures/MobIR3 and Download/MobIR3"
+        return "Pictures/CalorIR and Download/CalorIR"
     }
 
     fun dispose() = channel.setMethodCallHandler(null)
@@ -80,7 +80,7 @@ internal class Mobir3CaptureHost(private val context: Context, messenger: Binary
 
 internal fun captureFolder(context: Context, type: String): File {
     val root = checkNotNull(context.getExternalFilesDir(type)) { "Capture storage is unavailable" }
-    return File(root, "MobIR3").also {
+    return File(root, "CalorIR").also {
         check(it.mkdirs() || it.isDirectory) { "Could not create the capture folder" }
     }
 }
@@ -91,7 +91,7 @@ internal fun createPendingCapture(context: Context, collection: Uri, name: Strin
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, mime)
-        put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/MobIR3")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/CalorIR")
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val uri = checkNotNull(resolver.insert(collection, values)) { "Could not create $name" }

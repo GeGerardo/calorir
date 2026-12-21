@@ -14,7 +14,7 @@ typedef ConnectAndroidFd = Future<int> Function({
 class AndroidUsbHost {
   const AndroidUsbHost();
 
-  static const _channel = MethodChannel('mobir3_usb/android_usb');
+  static const _channel = MethodChannel('calorir/android_usb');
 
   Future<AndroidUsbConnection> open() async {
     final result = await _channel.invokeMapMethod<String, Object?>(

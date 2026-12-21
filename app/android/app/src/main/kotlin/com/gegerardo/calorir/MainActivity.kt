@@ -1,4 +1,4 @@
-package com.gegerardo.mobir3_viewer
+package com.gegerardo.calorir
 
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -37,7 +37,7 @@ class MainActivity : FlutterActivity() {
         usbHost = Mobir3UsbHost(this, messenger)
         captureHost = Mobir3CaptureHost(applicationContext, messenger)
         videoHost = Mobir3VideoHost(applicationContext, messenger)
-        rotationEvents = EventChannel(messenger, "mobir3_usb/display_rotation").also { channel ->
+        rotationEvents = EventChannel(messenger, "calorir/display_rotation").also { channel ->
             channel.setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                     rotationSink = events
@@ -48,7 +48,7 @@ class MainActivity : FlutterActivity() {
                 override fun onCancel(arguments: Any?) = stopRotationEvents()
             })
         }
-        viewfinder = MethodChannel(messenger, "mobir3_usb/viewfinder").also { channel ->
+        viewfinder = MethodChannel(messenger, "calorir/viewfinder").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 if (call.method != "setImmersive") {
                     result.notImplemented()

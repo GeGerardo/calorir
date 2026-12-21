@@ -1,4 +1,4 @@
-package com.gegerardo.mobir3_viewer
+package com.gegerardo.calorir
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -155,13 +155,13 @@ internal class Mobir3VideoEncoder(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pending != null) {
             publishCapture(context, pending)
             uri = null
-            return "Movies/MobIR3"
+            return "Movies/CalorIR"
         }
         val file = checkNotNull(temporaryFile)
         val destination = File(file.parentFile, "$stem.mp4")
         check(!destination.exists() && file.renameTo(destination)) { "Could not publish the recording" }
         temporaryFile = null
-        return "App storage: Movies/MobIR3 (not in Gallery)"
+        return "App storage: Movies/CalorIR (not in Gallery)"
     }
 
     fun discard() {

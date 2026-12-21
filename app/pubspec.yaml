@@ -1,5 +1,5 @@
-name: mobir3_viewer
-description: Desktop thermal viewer for the Guide Sensmart MobIR 3.0.
+name: calorir
+description: Cross-platform thermal viewer for the Guide Sensmart MobIR 3.0.
 publish_to: none
 version: 0.1.0+1
 

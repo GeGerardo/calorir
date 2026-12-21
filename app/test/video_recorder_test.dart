@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobir3_viewer/main.dart';
-import 'package:mobir3_viewer/src/rust/api/camera.dart';
-import 'package:mobir3_viewer/video_recorder.dart';
+import 'package:calorir/main.dart';
+import 'package:calorir/src/rust/api/camera.dart';
+import 'package:calorir/video_recorder.dart';
 
 import 'viewer_test.dart' show FakeCamera, deliverFrame, outdoorFrame;
 
@@ -54,8 +54,8 @@ void main() {
         );
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-        const bars = MethodChannel('mobir3_usb/viewfinder');
-        const rotation = MethodChannel('mobir3_usb/display_rotation');
+        const bars = MethodChannel('calorir/viewfinder');
+        const rotation = MethodChannel('calorir/display_rotation');
         messenger.setMockMethodCallHandler(bars, (_) async => null);
         messenger.setMockMethodCallHandler(rotation, (_) async => null);
         addTearDown(() {
@@ -103,7 +103,7 @@ void main() {
         expect(recorder.stops, 1);
         // The native lifecycle notification and Flutter stop response can both
         // arrive. Handle the result only once.
-        final saved = (id: recorder.id, location: 'Movies/MobIR3', error: null);
+        final saved = (id: recorder.id, location: 'Movies/CalorIR', error: null);
         recorder.events.add(saved);
         recorder.stopped.complete(saved);
         await tester.pump();

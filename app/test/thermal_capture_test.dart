@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobir3_viewer/capture_store.dart';
-import 'package:mobir3_viewer/thermal_capture.dart';
+import 'package:calorir/capture_store.dart';
+import 'package:calorir/thermal_capture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

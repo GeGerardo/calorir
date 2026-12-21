@@ -2,7 +2,7 @@
 
 ## Work with other thermal camera projects
 
-Keep `mobir3-usb` independent under MPL-2.0. LibreTherm's own code and trained
+Keep CalorIR independent under MPL-2.0. LibreTherm's own code and trained
 models come with [noncommercial terms](https://github.com/delphicchen/LibreTherm/blob/main/LICENSE).
 A merge would tie the combined viewer to those terms. Keeping the driver here
 lets other projects use it without taking on our viewer or needing a camera
@@ -139,14 +139,13 @@ Keep raw Y16 unchanged, offer a baseline preview for comparison, and measure
 frame rate, preview skips, and motion artifacts on the phone before changing
 defaults.
 
-## Later: generic app name and multi-camera support
+## Later: multi-camera support
 
-Choose a vendor-neutral name for the app; consider renaming the repository
-separately. Keep the MobIR Rust crates and Python package model-specific. Add a
-shared camera interface when a second driver exposes what needs to be common,
-including capability differences. Decide Android application ID and upgrade
-continuity before publishing under a new name: changing the application ID makes
-Android install a separate app. No name or package migration is selected yet.
+CalorIR is the viewer and project name. Keep the MobIR Rust crates and Python
+package model-specific. Add a shared camera interface when a second driver
+exposes what needs to be common, including capability differences. CalorIR uses
+`com.gegerardo.calorir` on Android; choose a signing key before promising
+in-place upgrades for public preview APKs.
 
 **iOS is exploratory.** Flutter can build an iOS UI, but ordinary App Store
 apps do not have a general-purpose USB bulk API. Investigate whether the camera
