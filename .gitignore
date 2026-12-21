@@ -13,6 +13,7 @@ venv/
 /rust/target/
 
 # Local notes & raw captures
+AGENTS.md
 HANDOFF.md
 *.raw
 *.npy
