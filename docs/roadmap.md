@@ -175,6 +175,9 @@ seconds), and per-frame `measure_range` and `shutter_flags` (`-1` if unknown).
 `shutter_command` is the relative host time the command was sent; use the
 telemetry to identify the actual transition. Unrecorded times are `NaN`.
 No USB serial, raw headers, or parameter lines are saved.
+The recorder buffers frames in memory and discards incomplete runs on capture
+errors or Ctrl+C. A 60-second run at 30 FPS uses about 170 MiB for its raw
+frames and briefly another 170 MiB while assembling the archive.
 
 Replay identical frames through the current renderer and each candidate.
 Compare spatial column bias and temporal noise on the uniform clip, retained

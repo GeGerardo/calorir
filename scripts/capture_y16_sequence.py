@@ -30,10 +30,10 @@ def capture(duration: float, shutter_at: float | None) -> dict[str, np.ndarray]:
         stream = camera.iter_frames(parser=parser)
         next(stream)
         camera.set_measure_range(RANGE_INDUSTRY_LOW)
-        settle_until = time.monotonic() + SETTLE_SECONDS
+        settle_until = time.perf_counter() + SETTLE_SECONDS
         while True:
             frame = next(stream)
-            if time.monotonic() >= settle_until:
+            if time.perf_counter() >= settle_until:
                 break
         status = frame.telemetry
         if status is None or status.measure_range != RANGE_INDUSTRY_LOW or not status.is_live:
@@ -43,7 +43,7 @@ def capture(duration: float, shutter_at: float | None) -> dict[str, np.ndarray]:
         initial_bad_ends = parser.bad_end_markers
         started = None
         for frame in stream:
-            received = time.monotonic()
+            received = time.perf_counter()
             if started is None:
                 started = received
             elapsed = received - started
@@ -57,7 +57,7 @@ def capture(duration: float, shutter_at: float | None) -> dict[str, np.ndarray]:
             ranges.append(-1 if reported_range is None else reported_range)
             flags.append(-1 if status is None else status.shutter_flags)
             if shutter_at is not None and math.isnan(shutter_command) and elapsed >= shutter_at:
-                shutter_command = time.monotonic() - started
+                shutter_command = time.perf_counter() - started
                 camera.trigger_shutter()
 
         dropped_bytes = parser.dropped_bytes - initial_drops
@@ -91,6 +91,8 @@ def main() -> None:
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*\.npz", args.filename):
         parser.error("use a .npz filename with letters, numbers, hyphens or underscores")
+    if re.fullmatch(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\.npz", args.filename, re.IGNORECASE):
+        parser.error("use a filename that is not a reserved Windows device name")
     if not 1 <= args.duration <= 60:
         parser.error("--duration must be between 1 and 60 seconds")
     if args.shutter_at is not None and not 0 < args.shutter_at < args.duration:
@@ -106,17 +108,17 @@ def main() -> None:
     if output.exists():
         parser.error(f"output already exists: {output}")
     try:
-        arrays = capture(args.duration, args.shutter_at)
-        arrays["warmup_seconds"] = np.asarray(
-            math.nan if args.warmup_seconds is None else args.warmup_seconds
-        )
-        arrays["seconds_since_shutter"] = np.asarray(
-            math.nan if args.seconds_since_shutter is None else args.seconds_since_shutter
-        )
         CAPTURES.mkdir(exist_ok=True)
         file = output.open("xb")
         try:
             with file:
+                arrays = capture(args.duration, args.shutter_at)
+                arrays["warmup_seconds"] = np.asarray(
+                    math.nan if args.warmup_seconds is None else args.warmup_seconds
+                )
+                arrays["seconds_since_shutter"] = np.asarray(
+                    math.nan if args.seconds_since_shutter is None else args.seconds_since_shutter
+                )
                 np.savez_compressed(file, **arrays)
         except BaseException:
             output.unlink(missing_ok=True)
