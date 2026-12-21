@@ -20,11 +20,13 @@ temperature readings in °C still need calibration.
 ## Next: improve image quality
 
 - [x] Compare FocusIR and the current CalorIR rendering on the same raw stills.
+- [x] Generate an [offline still comparison](#compare-still-rendering) of the
+  current stretch, a linear min–max stretch, and two fixed roll-off strengths.
+- [ ] Review the stills and, if a candidate wins, add it as an opt-in display
+  mode. Preserve the baseline, raw Y16 files, marker readings, and contrast lock.
 - [ ] Record four full-rate ES2 clips: static, uniform with a shutter event,
   high contrast, and motion. Measure noise and repeatable column stripes.
-- [ ] Try gentler highlight and shadow roll-off, then steadier auto contrast.
-  Keep the current preview available for comparison and preserve raw Y16 files
-  and marker readings.
+- [ ] Try steadier auto contrast if the clips show distracting flicker.
 - [ ] If needed, test denoising, sharpening, and better scaling. Check for
   stripes and motion trails before keeping any change.
 - [ ] Compare the results on the Galaxy S10+ while streaming and recording.
@@ -67,6 +69,27 @@ temperature readings in °C still need calibration.
 - [ ] Explore phone-camera picture-in-picture and additional palettes.
 - [ ] Check whether iOS can access the camera through an authorized accessory
   connection. Verify on hardware before promising iOS support.
+
+## Compare still rendering
+
+From the repository root, point the offline tool at a local directory under
+`captures/`. It reads portrait ES2 FocusIR JPEGs from `focusir-jpg/` and native
+ES2 signed Y16 `.npy` stills from `calorir-npy/`. Either input folder can be
+omitted. For example:
+
+```powershell
+uv sync --locked --extra viewer
+uv run --no-sync python scripts/eval_image_quality.py s10_20261221
+```
+
+The ignored `image-quality/` subdirectory holds same-pixel A/B sheets, luma
+plots for White-Hot FocusIR stills, a Jet/Turbo scaling comparison, and
+`metrics.csv`. CalorIR variants use the same palette within each sheet and
+hold the 64-count contrast floor constant. The metrics count near-endpoint
+palette indices (0–2 and 253–255) and distinct indices in the raw percentile
+tails. The FocusIR JPEGs are visual references: their overlays, resampling,
+and palette differences limit pixel-wise comparisons. Keep the inputs and
+outputs local.
 
 ## Record the ES2 baseline
 
