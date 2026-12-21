@@ -342,4 +342,5 @@ out of public reports.
 - [USB protocol](docs/protocol.md) — endpoints, framing, CRC-32, commands, and frame layouts.
 - [Roadmap](docs/roadmap.md) — preview downloads, image quality, calibration, and working with other projects.
 
-Copyright © 2026. Licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE).
+Copyright © 2026. Project source is licensed under the [Mozilla Public License 2.0](LICENSE).
+See the [third-party notices](app/THIRD_PARTY_NOTICES.md) for the preview palettes.

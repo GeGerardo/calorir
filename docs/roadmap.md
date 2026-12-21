@@ -2,7 +2,7 @@
 
 ## Work with other thermal camera projects
 
-Keep `mobir3-usb` independent under Apache 2.0. LibreTherm's own code and trained
+Keep `mobir3-usb` independent under MPL-2.0. LibreTherm's own code and trained
 models come with [noncommercial terms](https://github.com/delphicchen/LibreTherm/blob/main/LICENSE).
 A merge would tie the combined viewer to those terms. Keeping the driver here
 lets other projects use it without taking on our viewer or needing a camera
